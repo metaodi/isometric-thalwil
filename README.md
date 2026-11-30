@@ -159,6 +159,13 @@ overhang, slat facade and balconies are recognisable, but the building is drawn 
 taller and more detailed than its pixel-art neighbours. Gemini, which has no mask
 parameter (mask sent as a third image), returned the building almost unchanged.
 
+Second test (EGID 210219370, the large block at the station in tile `bahnhof`, redrawn in
+`openai_light_0.png`): sand-brick window grid, loggias and the glazed ground floor with shop
+fronts come out convincingly, and the result blends in with the neighbours. Two things the
+photo can't show were lost: the inner courtyard and the PV roof from the 3D model and
+orthophoto became a plain flat roof. The brick also came out more yellow than in reality.
+Mention both in `--details` when the photo shows only the facades.
+
 ## Stylize results (tile `bahnhof`, dimetric, 2026-11-30)
 
 | run | model | latency | tokens in / out per image | notes |
