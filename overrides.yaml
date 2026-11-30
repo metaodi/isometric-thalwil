@@ -10,3 +10,6 @@ buildings:
   #   facade: "#d98c6a"
   #   roof: "#8a3b2a"
   #   note: "photo IMG_1234, 2026-11"
+  "63175":
+    facade: "#857867"     # wood-slat facade, warm grey-brown (sampled from photo, lower facade)
+    note: "reference photo data/refs/egid_63175.jpg (user, 2026-11-30); flat roof keeps orthophoto"

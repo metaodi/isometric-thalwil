@@ -146,8 +146,18 @@ The dense centre still hides most of its streets at 2:1. A steeper angle recover
 3. `python pipeline/build_scene.py --skip-prepare && python pipeline/render.py`, then
    re-stylize.
 
-The building-ID mask is also the basis for masked re-generation of a single building with
-a reference photo; that step is not built yet.
+4. Optional: redraw a single building from a reference photo in an already stylised tile:
+   `python pipeline/refine_building.py --tile egid_63175 --egid 63175 --photo data/refs/egid_63175.jpg --source openai_light_1.png --provider openai`.
+   The building's mask from the ID render, dilated by 12 px, is the edit region. The result
+   is pasted back only inside that mask, so the rest of the tile stays unchanged.
+   Reference photos live in `data/refs/` (git-ignored, they may be copyrighted).
+
+Test (tile `egid_63175`, a wood-slat apartment block about 430 m south of the station):
+the facade colour sampled from the photo (`#857867`) carried through to all 6 stylised
+samples. The photo redraw worked well with OpenAI: set-back top storey, beige roof
+overhang, slat facade and balconies are recognisable, but the building is drawn a bit
+taller and more detailed than its pixel-art neighbours. Gemini, which has no mask
+parameter (mask sent as a third image), returned the building almost unchanged.
 
 ## Stylize results (tile `bahnhof`, dimetric, 2026-11-30)
 
@@ -180,6 +190,7 @@ pipeline/render.py    orthographic renders + depth/edges/mask + occlusion stats
 pipeline/stylize.py   OpenAI / Gemini image edits, logs to out/runs.jsonl
 pipeline/make_compare.py  writes out/compare.html
 pipeline/score.py     rough geometry scores for stylised outputs
+pipeline/refine_building.py  masked redraw of one building from a reference photo
 overrides.yaml        per-building facade/roof colour corrections (by EGID)
 data/                 (git-ignored) raw downloads + work files
 out/                  renders and comparison page

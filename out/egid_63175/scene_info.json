@@ -1,0 +1,45 @@
+{
+  "tile": {
+    "cx": 2685178.0,
+    "cy": 1238452.0,
+    "size": 250.0,
+    "buffer": 50.0
+  },
+  "ext": [
+    2685003.0,
+    1238277.0,
+    2685353.0,
+    1238627.0
+  ],
+  "core": [
+    2685053.0,
+    1238327.0,
+    2685303.0,
+    1238577.0
+  ],
+  "dem_res": 0.5,
+  "ortho_res": 0.1,
+  "lake_level": 406.0,
+  "has_water": false,
+  "n_buildings": 131,
+  "n_triangles": 8125,
+  "n_trees": 547,
+  "dem_min": 435.28564453125,
+  "dem_max": 476.31036376953125,
+  "building_kinds": {
+    "Kapelle": 1,
+    "Gebaeude Einzelhaus": 130
+  },
+  "classes": {
+    "0": "background",
+    "1": "ground",
+    "2": "road",
+    "3": "water",
+    "4": "vegetation",
+    "5": "building",
+    "6": "roof"
+  },
+  "downslope_azimuth_deg": 29.624655842968664,
+  "building_axis_deg": 61.72506033616189,
+  "camera_azimuth_deg": 16.7
+}
