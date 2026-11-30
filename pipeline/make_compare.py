@@ -91,8 +91,9 @@ function draw() {
   $("edges").src = c.images["render_edges"] || "";
   $("edges").style.opacity = $("edgeChk").checked ? .55 : 0;
   $("tagL").textContent = $("left").value; $("tagR").textContent = $("right").value;
-  const runs = (c.runs || []).filter(r => $("right").value === `${r.provider}_${r.sample}`);
-  $("meta").textContent = runs.map(r => `${r.model} · ${r.latency_s}s · cost ${r.cost_usd ?? "n/a"} · seed ${r.seed ?? "–"}`).join("\n");
+  const runs = (c.runs || []).filter(r => (r.output || "").endsWith(`/${$("right").value}.png`));
+  $("meta").textContent = runs.map(r => `${r.model} · ${r.latency_s}s · cost ${r.cost_usd ?? "n/a"} · seed ${r.seed ?? "–"}` +
+    (r.background ? ` · input background rgb(${r.background})` : "")).join("\n");
 }
 function setSplit(p) {
   p = Math.max(0, Math.min(100, p));
@@ -123,11 +124,13 @@ def main():
     for tile in sorted(p for p in out.iterdir() if p.is_dir()):
         for proj in sorted(p for p in tile.iterdir() if p.is_dir()):
             imgs = {}
-            for f in ["render_color", "render_annotated", "render_mask", "render_edges", "render_depth"]:
+            for f in ["render_color", "render_annotated", "render_mask", "render_edges", "render_depth",
+                      "render_building_ids"]:
                 if (proj / f"{f}.png").exists():
                     imgs[f] = f"{tile.name}/{proj.name}/{f}.png"
             for f in sorted((proj / "stylized").glob("*_*.png")) if (proj / "stylized").exists() else []:
                 if not f.stem.startswith("input"):
+
                     imgs[f.stem] = f"{tile.name}/{proj.name}/stylized/{f.name}"
             if imgs:
                 r = [x for x in runs if x.get("tile") == tile.name and x.get("projection") == proj.name and x.get("ok")]

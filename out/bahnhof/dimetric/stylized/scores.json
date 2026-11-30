@@ -1,0 +1,74 @@
+[
+  {
+    "output": "gemini_0.png",
+    "silhouette_iou": 0.838,
+    "out_edges_to_render_px": 2.09,
+    "render_edges_to_out_px": 1.71
+  },
+  {
+    "output": "gemini_1.png",
+    "silhouette_iou": 0.698,
+    "out_edges_to_render_px": 2.61,
+    "render_edges_to_out_px": 2.0
+  },
+  {
+    "output": "gemini_2.png",
+    "silhouette_iou": 0.966,
+    "out_edges_to_render_px": 2.57,
+    "render_edges_to_out_px": 1.85
+  },
+  {
+    "output": "gemini_light_0.png",
+    "silhouette_iou": 0.892,
+    "out_edges_to_render_px": 1.93,
+    "render_edges_to_out_px": 1.68
+  },
+  {
+    "output": "gemini_light_1.png",
+    "silhouette_iou": 0.896,
+    "out_edges_to_render_px": 2.06,
+    "render_edges_to_out_px": 1.89
+  },
+  {
+    "output": "gemini_light_2.png",
+    "silhouette_iou": 0.86,
+    "out_edges_to_render_px": 2.61,
+    "render_edges_to_out_px": 2.22
+  },
+  {
+    "output": "openai_0.png",
+    "silhouette_iou": 0.984,
+    "out_edges_to_render_px": 2.63,
+    "render_edges_to_out_px": 1.57
+  },
+  {
+    "output": "openai_1.png",
+    "silhouette_iou": 0.981,
+    "out_edges_to_render_px": 2.55,
+    "render_edges_to_out_px": 1.76
+  },
+  {
+    "output": "openai_2.png",
+    "silhouette_iou": 0.978,
+    "out_edges_to_render_px": 2.48,
+    "render_edges_to_out_px": 1.71
+  },
+  {
+    "output": "openai_light_0.png",
+    "silhouette_iou": 0.901,
+    "out_edges_to_render_px": 2.77,
+    "render_edges_to_out_px": 2.0
+  },
+  {
+    "output": "openai_light_1.png",
+    "silhouette_iou": 0.856,
+    "out_edges_to_render_px": 2.56,
+    "render_edges_to_out_px": 1.84
+  },
+  {
+    "output": "openai_light_2.png",
+    "silhouette_iou": 0.923,
+    "out_edges_to_render_px": 2.76,
+    "render_edges_to_out_px": 2.03
+  }
+]

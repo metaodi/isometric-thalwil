@@ -68,6 +68,7 @@ scene:
     - [0.94, 0.88, 0.82]
     - [0.86, 0.88, 0.90]
   seed: 42
+  overrides_file: overrides.yaml   # per-building facade/roof colours (by EGID)
 
 render:
   resolution: 1024
@@ -106,7 +107,13 @@ stylize:
   # Extra reference images sent alongside render_color.png where supported.
   extra_inputs: [render_edges.png, render_depth.png]
   # Background colour composited under the transparent render before upload.
-  input_background: [38, 40, 48]
+  # A dark background was turned into lake by both models in the first run
+  # (2026-11-30), so use a plain light grey and say so in the prompt.
+  input_background: [236, 236, 232]
+  background_prompt: >-
+    The plain light-grey area around the terrain is empty background, not part of the
+    scene: keep it plain light grey and do not add water, land, buildings or anything
+    else there. Only draw a lake where the input image already shows water.
   # Model IDs are NOT hardcoded: stylize.py lists the provider's models at run
   # time and uses the first preferred ID that exists (override with `model`).
   # Preference lists as of 2026-11 (OpenAI model docs / Gemini image-generation docs).

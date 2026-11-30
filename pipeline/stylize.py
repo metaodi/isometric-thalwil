@@ -138,6 +138,7 @@ def main():
     ap.add_argument("--projection", default="dimetric")
     ap.add_argument("--providers", nargs="*", default=["openai", "gemini"])
     ap.add_argument("--samples", type=int)
+    ap.add_argument("--tag", default="", help="label added to output names, e.g. 'light'")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     cfg = load_config(args.config)
@@ -151,8 +152,11 @@ def main():
 
     images = [("render_color.png", png_bytes(src / "render_color.png", bg))]
     images += [(f, png_bytes(src / f)) for f in sc.get("extra_inputs", []) if (src / f).exists()]
-    Image.open(io.BytesIO(images[0][1])).save(dst / "input_color.png")
+    tag = f"_{args.tag}" if args.tag else ""
+    Image.open(io.BytesIO(images[0][1])).save(dst / f"input{tag}_color.png")
     prompt = " ".join(sc["prompt"].split())
+    if sc.get("background_prompt"):
+        prompt += " " + " ".join(sc["background_prompt"].split())
     if len(images) > 1:
         prompt += (" The first image is the scene to redraw. The following images are guides for the same "
                    "view: " + ", ".join(f[0].replace("render_", "").replace(".png", "") for f in images[1:])
@@ -175,7 +179,8 @@ def main():
             seed = 1000 + i
             t0 = time.time()
             rec = dict(ts=datetime.now(timezone.utc).isoformat(), tile=tile, projection=args.projection,
-                       provider=prov, model=model, sample=i, prompt=prompt,
+                       provider=prov, model=model, sample=i, tag=args.tag, prompt=prompt,
+                       background=bg,
                        inputs=[f for f, _ in images])
             try:
                 if prov == "openai":
@@ -184,7 +189,7 @@ def main():
                 else:
                     img, usage, used_seed = gemini_edit(key, model, prompt, images, mcfg, seed)
                     cost = gemini_cost(usage, mcfg.get("price_per_1m_tokens"))
-                out = dst / f"{prov}_{i}.png"
+                out = dst / f"{prov}{tag}_{i}.png"
                 Image.open(io.BytesIO(img)).save(out)
                 rec.update(ok=True, output=str(out.relative_to(cfg["paths"]["out"])), seed=used_seed,
                            usage=usage, cost_usd=cost)

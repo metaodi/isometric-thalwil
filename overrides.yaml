@@ -1,0 +1,12 @@
+# Per-building corrections, applied by build_scene.py (rebuild + re-render the tile).
+# Key: EGID (look it up on map.geo.admin.ch → click building → "EGID", or in
+# out/<tile>/<projection>/buildings.json) or the swissBUILDINGS3D gml:id.
+#   facade:     sRGB hex for the walls
+#   roof:       sRGB hex for the roof (replaces the orthophoto drape)
+#   roof_blend: 0..1, how much of the roof colour to use (default 1.0)
+#   note:       free text, e.g. which photo it came from
+buildings:
+  # "210219370":            # example: large cube building at the station
+  #   facade: "#d98c6a"
+  #   roof: "#8a3b2a"
+  #   note: "photo IMG_1234, 2026-11"

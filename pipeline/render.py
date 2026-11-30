@@ -6,6 +6,8 @@ For each projection in config.render.projections writes to out/<tile>/<projectio
   render_edges.png   line drawing from normal / depth / class discontinuities
   render_mask.png    class colours (legend in mask_legend.json)
   render_mask_ids.png class ids 0..6 (8-bit, for machine use)
+  render_building_ids.png building id as 24-bit RGB (id = R<<16|G<<8|B, 0 = none);
+                     buildings.json maps id -> EGID / gml:id / pixel bbox
   render_annotated.png colour render with the core tile outline (buffer outside)
   camera.json        camera parameters (LV95) for reprojection / tiling later
 """
@@ -116,6 +118,11 @@ def override_materials(bpy, mode, class_png):
         if special == "depth":
             cd = nt.nodes.new("ShaderNodeCameraData")
             nt.links.new(cd.outputs["View Z Depth"], em.inputs["Color"])
+        elif special == "bid":
+            a = nt.nodes.new("ShaderNodeAttribute")
+            a.attribute_name = "bid_color"
+            a.attribute_type = "GEOMETRY"
+            nt.links.new(a.outputs["Color"], em.inputs["Color"])
         elif special == "normal":
             g = nt.nodes.new("ShaderNodeNewGeometry")
             vm = nt.nodes.new("ShaderNodeVectorMath")
@@ -153,6 +160,9 @@ def override_materials(bpy, mode, class_png):
                 m = emission("data_depth", special="depth")
             elif mode == "normal":
                 m = emission("data_normal", special="normal")
+            elif mode == "bid":
+                m = (emission("data_bid", special="bid") if ob.name == "buildings"
+                     else emission("data_none", rgb=(0.0, 0.0, 0.0)))
             elif cls == "terrain":
                 m = emission("mask_terrain", image=class_img)
             else:
@@ -241,7 +251,7 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
     tmpdir = Path(tempfile.mkdtemp())
     passes = {}
     t0 = time.time()
-    for mode in ("class", "depth", "normal"):
+    for mode in ("class", "depth", "normal", "bid"):
         override_materials(bpy, mode, work / "classes.png")
         scene.render.filepath = str(tmpdir / f"{mode}.exr")
         bpy.ops.render.render(write_still=True)
@@ -289,6 +299,24 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
     dn[valid] = 1.0 - (depth[valid] - near) / max(far - near, 1e-6)
     Image.fromarray((dn * 65535).astype(np.uint16)).save(out_dir / "render_depth16.png")
     Image.fromarray((dn * 255).round().astype(np.uint8)).save(out_dir / "render_depth.png")
+
+    # building IDs: 24-bit RGB code, id = building index + 1, 0 = none
+    bc = passes["bid"]
+    code = np.dstack([find(bc, "R"), find(bc, "G"), find(bc, "B")])
+    code = np.rint(np.clip(code, 0, 1) * 255).astype(np.int64)
+    bids = (code[..., 0] << 16) | (code[..., 1] << 8) | code[..., 2]
+    bids[alpha < 0.5] = 0
+    Image.fromarray(code.astype(np.uint8)).save(out_dir / "render_building_ids.png")
+    blist = {b["id"]: b for b in json.loads((work / "buildings.json").read_text())}
+    vis = []
+    for k in np.unique(bids[bids > 0]):
+        rr, cc = np.nonzero(bids == k)
+        b = blist.get(int(k), {})
+        vis.append(dict(id=int(k), egid=b.get("egid"), gml_id=b.get("gml_id"), kind=b.get("kind"),
+                        height_m=b.get("height_m"), pixels=int(len(rr)),
+                        bbox_px=[int(cc.min()), int(rr.min()), int(cc.max()) + 1, int(rr.max()) + 1]))
+    write_json(out_dir / "buildings.json", sorted(vis, key=lambda v: -v["pixels"]))
+    log(f"  {len(vis)} buildings visible in frame")
 
     e = edges_from(normal, depth, ids, alpha, px_m)
     Image.fromarray(np.where(e, 0, 255).astype(np.uint8)).save(out_dir / "render_edges.png")

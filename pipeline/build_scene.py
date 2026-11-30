@@ -16,6 +16,7 @@ That is a pure translation of LV95, so nothing is reprojected.
 from __future__ import annotations
 
 import argparse
+import json
 import glob
 import sys
 import time
@@ -30,7 +31,7 @@ from rasterio.merge import merge
 from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).parent))
-from common import load_config, tile_from_config, write_json  # noqa: E402
+from common import ROOT, load_config, tile_from_config, write_json  # noqa: E402
 
 CLASSES = {  # id: (name, mask colour RGB 0-255)
     0: ("background", (0, 0, 0)),
@@ -77,7 +78,8 @@ def parse_citygml(zip_paths, ext, cache: Path):
     """Return verts (N,3) in LV95, tris (M,3), cls (M,) 0=roof 1=wall, bid (M,)."""
     if cache.exists():
         d = np.load(cache, allow_pickle=True)
-        return d["verts"], d["tris"], d["cls"], d["bid"], list(d["meta"])
+        if d["meta"].shape[1] >= 4:  # older caches lack the EGID column
+            return d["verts"], d["tris"], d["cls"], d["bid"], [tuple(m) for m in d["meta"]]
     import mapbox_earcut as earcut
     from lxml import etree
 
@@ -132,8 +134,10 @@ def parse_citygml(zip_paths, ext, cache: Path):
                         continue
                     this = len(meta)
                     mh = b.find(".//bldg:measuredHeight", ns)
+                    egid = b.find(".//gen:*[@name='EGID']/gen:value", ns)
                     meta.append((b.get("{%s}id" % ns["gml"]), kind,
-                                 float(mh.text) if mh is not None else np.nan))
+                                 float(mh.text) if mh is not None else np.nan,
+                                 egid.text.strip() if egid is not None and egid.text else ""))
                     for surf_tag, c in (("RoofSurface", 0), ("WallSurface", 1)):
                         for s in b.iter(B + surf_tag):
                             for poly in s.iter("{%s}Polygon" % ns["gml"]):
@@ -265,7 +269,16 @@ def prepare(cfg, tile, work: Path):
     log("buildings ...")
     zips = sorted(glob.glob(str(raw / "buildings" / "*.citygml.zip")))
     verts, tris, bcls, bid, meta = parse_citygml(zips, ext, work / "buildings.npz")
-    log(f"  {len(meta)} buildings, {len(tris)} triangles")
+    log(f"  {len(meta)} buildings, {len(tris)} triangles, "
+        f"{sum(1 for m in meta if m[3])} with EGID")
+    bcent = np.zeros((len(meta), 3))
+    np.add.at(bcent, bid, verts[tris[:, 0]])
+    bcent /= np.maximum(np.bincount(bid, minlength=len(meta)), 1)[:, None]
+    write_json(work / "buildings.json", [
+        dict(id=i + 1, egid=m[3] or None, gml_id=m[0], kind=m[1],
+             height_m=None if m[2] != m[2] else round(float(m[2]), 2),
+             centroid_lv95=[round(float(c), 1) for c in bcent[i]])
+        for i, m in enumerate(meta)])
 
     # class raster at DEM resolution
     shape = dem.shape
@@ -316,6 +329,22 @@ def prepare(cfg, tile, work: Path):
     return info
 
 
+# --------------------------------------------------------------------------- overrides
+def hex_to_linear(h: str):
+    h = h.lstrip("#")
+    c = np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], np.float32) / 255.0
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def load_overrides(cfg) -> dict:
+    import yaml
+    f = ROOT / cfg["scene"].get("overrides_file", "overrides.yaml")
+    if not f.exists():
+        return {}
+    data = yaml.safe_load(f.read_text()) or {}
+    return {str(k): v for k, v in (data.get("buildings") or {}).items()}
+
+
 # --------------------------------------------------------------------------- stage B
 def assemble_blend(cfg, tile, work: Path):
     import bpy
@@ -358,7 +387,7 @@ def assemble_blend(cfg, tile, work: Path):
     class_img = bpy.data.images.load(str((work / "classes.png").resolve()))
     class_img.colorspace_settings.name = "Non-Color"
 
-    def mat_ortho(name, mask_class):
+    def mat_ortho(name, mask_class, override_attr=None):
         m = bpy.data.materials.new(name)
         m.use_nodes = True
         nt = m.node_tree
@@ -370,7 +399,18 @@ def assemble_blend(cfg, tile, work: Path):
         uvn = nt.nodes.new("ShaderNodeUVMap")
         uvn.uv_map = "plan"
         nt.links.new(uvn.outputs["UV"], tex.inputs["Vector"])
-        nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+        if override_attr:  # per-face override colour; its alpha = blend factor
+            a = nt.nodes.new("ShaderNodeAttribute")
+            a.attribute_name = override_attr
+            a.attribute_type = "GEOMETRY"
+            mix = nt.nodes.new("ShaderNodeMix")
+            mix.data_type = "RGBA"
+            nt.links.new(a.outputs["Alpha"], mix.inputs["Factor"])
+            nt.links.new(tex.outputs["Color"], mix.inputs["A"])
+            nt.links.new(a.outputs["Color"], mix.inputs["B"])
+            nt.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+        else:
+            nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
         bsdf.inputs["Roughness"].default_value = 0.9
         m["mask_class"] = mask_class
         return m
@@ -420,15 +460,40 @@ def assemble_blend(cfg, tile, work: Path):
     log(f"building mesh {len(bv)} verts / {len(tris)} tris")
     ob, me = make_obj("buildings", bv, tris)
     uv_from_xy(me, loop_coords(me))
-    me.materials.append(mat_ortho("roof_ortho", "roof"))
+    me.materials.append(mat_ortho("roof_ortho", "roof", override_attr="roof_override"))
     me.materials.append(mat_attr("facade", "facade", "building"))
     me.polygons.foreach_set("material_index", bcls.astype(np.int32))
     pal = np.array(sc["facade_palette"], np.float32)
     nb = int(bid.max()) + 1
     bcol = pal[rng.integers(0, len(pal), nb)] * rng.uniform(0.93, 1.03, (nb, 1)).astype(np.float32)
+    # per-building overrides (overrides.yaml, keyed by EGID or gml:id)
+    roof_ov = np.zeros((nb, 4), np.float32)  # alpha 0 = keep orthophoto
+    blist = json.loads((work / "buildings.json").read_text())
+    ov = load_overrides(cfg)
+    applied = []
+    for b in blist:
+        o = ov.get(str(b["egid"])) or ov.get(b["gml_id"])
+        if not o:
+            continue
+        i = b["id"] - 1
+        if o.get("facade"):
+            bcol[i] = hex_to_linear(o["facade"])
+        if o.get("roof"):
+            roof_ov[i, :3] = hex_to_linear(o["roof"])
+            roof_ov[i, 3] = float(o.get("roof_blend", 1.0))
+        applied.append(b["egid"] or b["gml_id"])
+    missing = set(ov) - {str(b["egid"]) for b in blist} - {b["gml_id"] for b in blist}
+    log(f"overrides: {len(applied)} applied" + (f", not in this tile: {sorted(missing)}" if missing else ""))
     fc = np.column_stack([bcol[bid], np.ones(len(bid), np.float32)])
     attr = me.attributes.new("facade", "FLOAT_COLOR", "FACE")
     attr.data.foreach_set("color", fc.ravel())
+    attr = me.attributes.new("roof_override", "FLOAT_COLOR", "FACE")
+    attr.data.foreach_set("color", roof_ov[bid].ravel())
+    # building id encoded in 24 bits (id = index + 1; 0 = no building) for the ID mask
+    k = (bid + 1).astype(np.int64)
+    idc = np.column_stack([(k >> 16) & 255, (k >> 8) & 255, k & 255]).astype(np.float32) / 255.0
+    attr = me.attributes.new("bid_color", "FLOAT_COLOR", "FACE")
+    attr.data.foreach_set("color", np.column_stack([idc, np.ones(len(k), np.float32)]).ravel())
     me.update()
 
     # ---- trees: low-poly ellipsoid crowns + short trunks, merged into one mesh

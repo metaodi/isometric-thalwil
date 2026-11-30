@@ -27,10 +27,10 @@
   "dem_min": 405.61468505859375,
   "dem_max": 450.15478515625,
   "building_kinds": {
-    "Im Bau": 1,
-    "Offenes Gebaeude": 1,
     "Gebaeude Einzelhaus": 80,
-    "Flugdach": 2
+    "Flugdach": 2,
+    "Offenes Gebaeude": 1,
+    "Im Bau": 1
   },
   "classes": {
     "0": "background",

@@ -3,8 +3,9 @@
 Feasibility test for an isometric, SimCity-style pixel-art map of Thalwil (ZH),
 built from swisstopo open data. Data © swisstopo.
 
-**Status:** steps 1–3 (fetch → scene → renders) and the comparison page are done.
-`stylize.py` is written but has **not** been run yet, so no API money has been spent.
+**Status:** pipeline complete for one tile: fetch → scene → renders → stylize (OpenAI +
+Gemini, 2 runs × 3 samples each) → comparison page. Per-building colour overrides and a
+building-ID mask are in place for corrections.
 
 ## Setup
 
@@ -28,10 +29,15 @@ All settings are in `config.yaml`: tile, data sources, scene, camera, prompt and
 | 3 render | `python pipeline/render.py` | `out/<tile>/<projection>/render_*.png`, `camera.json` |
 | 4 stylize | `python pipeline/stylize.py --tile bahnhof --projection dimetric` | `out/<tile>/<proj>/stylized/*.png`, `out/runs.jsonl` |
 | 5 compare | `python pipeline/make_compare.py` → open `out/compare.html` | slider page |
+| (score) | `python pipeline/score.py --tile bahnhof` | rough geometry scores, `stylized/scores.json` |
 
-Step 4 needs `OPENAI_API_KEY` / `GEMINI_API_KEY` in the environment and network access to
-`api.openai.com` and `generativelanguage.googleapis.com`. Use `--dry-run` to resolve the
-model IDs without generating images.
+Step 4 needs the API keys and network access to `api.openai.com` and
+`generativelanguage.googleapis.com`. In this cloud environment the keys are stored as network
+secrets and the proxy injects them, so the env vars only need placeholder values:
+`OPENAI_API_KEY=proxy-injected GEMINI_API_KEY=proxy-injected python pipeline/stylize.py --tag light`.
+The Gemini key must be sent as `x-goog-api-key`. As `Authorization: Bearer` it only works
+on Gemini's OpenAI-compatible endpoint, which `stylize.py` does not use. Use `--dry-run` to
+resolve model IDs without generating images, and `--tag` to keep earlier outputs.
 
 To render another tile, pass a centre: `--center E N --name <tile>` (LV95). This works for
 `build_scene.py` and `render.py`. Example (the shore variant below):
@@ -130,6 +136,39 @@ The dense centre still hides most of its streets at 2:1. A steeper angle recover
   `samples × price per edit`, and the municipality (about 5.5 km²) needs 88 tiles of
   250 m, or about 300 if tiles are smaller or overlap.
 
+## Correcting buildings
+
+1. Find the building: `out/<tile>/<projection>/buildings.json` lists every visible building
+   with its **EGID** (official federal building ID, 96 of 101 buildings have one),
+   gml:id, height and pixel bbox. `render_building_ids.png` encodes the id per pixel
+   (`R<<16 | G<<8 | B`, 0 = none). The EGID can also be found on map.geo.admin.ch.
+2. Add an entry to `overrides.yaml` (`facade`, `roof` as sRGB hex, optional `roof_blend`).
+3. `python pipeline/build_scene.py --skip-prepare && python pipeline/render.py`, then
+   re-stylize.
+
+The building-ID mask is also the basis for masked re-generation of a single building with
+a reference photo; that step is not built yet.
+
+## Stylize results (tile `bahnhof`, dimetric, 2026-11-30)
+
+| run | model | latency | tokens in / out per image | notes |
+|---|---|---|---|---|
+| dark bg | `gpt-image-2.6-sunburst` | 41–47 s | 3,252 / 1,756 | dark background turned into lake in 3/3 |
+| dark bg | `gemini-nano-banana-2.1` | 17–21 s | 3,507 / ~1,600 (incl. 760–1,750 thinking) | lake or shoreline invented in 3/3 |
+| light bg + prompt | `gpt-image-2.6-sunburst` | 41–42 s | same | background stays empty, but a water strip is still added at the front edge in 3/3 |
+| light bg + prompt | `gemini-nano-banana-2.1` | 14–21 s | same | no invented water; 1/3 adds a "diorama" earth edge |
+
+- Both models keep the large structures (cube building, rail corridor, station canopy, wooded
+  patch, outline) but redistribute and densify the small houses. Neither is building-exact.
+- OpenAI looks more like classic pixel art; Gemini is flatter and more painterly, with
+  uniform red tile roofs, and about twice as fast.
+- The base prompt mentions a lake and a shore, which this tile doesn't have. OpenAI still
+  draws one. The prompt should be made tile-aware: mention water only if the tile has
+  any (`scene_info.json → has_water`).
+- `score.py` (edge distance about 2 px for all outputs) does not discriminate well. A
+  per-building check using the ID mask would be the better metric.
+- Cost: token counts are logged. Dollar amounts need the prices filled into `config.yaml`.
+
 ## Layout
 
 ```
@@ -140,6 +179,8 @@ pipeline/build_scene.py  data prep + Blender scene
 pipeline/render.py    orthographic renders + depth/edges/mask + occlusion stats
 pipeline/stylize.py   OpenAI / Gemini image edits, logs to out/runs.jsonl
 pipeline/make_compare.py  writes out/compare.html
+pipeline/score.py     rough geometry scores for stylised outputs
+overrides.yaml        per-building facade/roof colour corrections (by EGID)
 data/                 (git-ignored) raw downloads + work files
 out/                  renders and comparison page
 ```
