@@ -10,3 +10,9 @@ buildings:
   #   facade: "#d98c6a"
   #   roof: "#8a3b2a"
   #   note: "photo IMG_1234, 2026-11"
+  "63175":
+    facade: "#857867"     # wood-slat facade, warm grey-brown (sampled from photo, lower facade)
+    note: "reference photo data/refs/egid_63175.jpg (user, 2026-11-30); flat roof keeps orthophoto"
+  "210219370":
+    facade: "#bcb3a2"     # light sand-coloured brick (photo median #b4afa3, nudged slightly warmer)
+    note: "reference photo data/refs/egid_210219370.jpg (user, 2026-11-30); roof keeps orthophoto (PV panels)"
