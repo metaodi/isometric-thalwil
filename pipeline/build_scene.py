@@ -1,0 +1,510 @@
+"""Step 2 – build the 3D scene for one tile and save it as a .blend file.
+
+Stage A (numpy, cached in data/work/<tile>/):
+  * DEM tiles  -> terrain height grid           (swissALTI3D, 0.5 m)
+  * DOP tiles  -> RGB texture over the extent    (SWISSIMAGE 10 cm)
+  * CityGML    -> triangle meshes, roof/wall     (swissBUILDINGS3D 3.0)
+  * LiDAR      -> canopy height model -> tree tops (swissSURFACE3D, class 3)
+  * streets    -> road raster (buffered centre lines)
+  * class raster (ground/road/water/vegetation) for the mask render
+Stage B (bpy): assemble terrain, buildings, trees and lake plane with
+materials, save data/work/<tile>/scene.blend.
+
+Blender works in a local frame: x = E - cx, y = N - cy, z = H (m a.s.l.).
+That is a pure translation of LV95, so nothing is reprojected.
+"""
+from __future__ import annotations
+
+import argparse
+import glob
+import sys
+import time
+import zipfile
+from pathlib import Path
+
+import numpy as np
+import rasterio
+from PIL import Image
+from rasterio.enums import Resampling
+from rasterio.merge import merge
+from scipy import ndimage
+
+sys.path.insert(0, str(Path(__file__).parent))
+from common import load_config, tile_from_config, write_json  # noqa: E402
+
+CLASSES = {  # id: (name, mask colour RGB 0-255)
+    0: ("background", (0, 0, 0)),
+    1: ("ground", (196, 178, 128)),
+    2: ("road", (120, 120, 120)),
+    3: ("water", (40, 110, 230)),
+    4: ("vegetation", (50, 170, 60)),
+    5: ("building", (230, 60, 60)),   # facades / walls
+    6: ("roof", (250, 170, 30)),
+}
+
+
+def log(*a):
+    print(f"[{time.strftime('%H:%M:%S')}]", *a, flush=True)
+
+
+# --------------------------------------------------------------------------- rasters
+def mosaic(files, ext, res, resampling=Resampling.bilinear):
+    srcs = [rasterio.open(f) for f in files]
+    arr, tr = merge(srcs, bounds=ext, res=res, resampling=resampling)
+    for s in srcs:
+        s.close()
+    return arr, tr
+
+
+def load_dem(raw, ext, res):
+    arr, tr = mosaic(sorted(glob.glob(str(raw / "dem" / "*.tif"))), ext, res)
+    dem = arr[0].astype(np.float32)
+    if (dem < -1000).any():
+        log("  warning: DEM nodata inside extent, filling with nearest")
+        bad = dem < -1000
+        idx = ndimage.distance_transform_edt(bad, return_distances=False, return_indices=True)
+        dem = dem[tuple(idx)]
+    return dem, tr
+
+
+def load_ortho(raw, ext, res):
+    arr, _ = mosaic(sorted(glob.glob(str(raw / "ortho" / "*.tif"))), ext, res)
+    return np.moveaxis(arr[:3], 0, -1).astype(np.uint8)
+
+
+# --------------------------------------------------------------------------- buildings
+def parse_citygml(zip_paths, ext, cache: Path):
+    """Return verts (N,3) in LV95, tris (M,3), cls (M,) 0=roof 1=wall, bid (M,)."""
+    if cache.exists():
+        d = np.load(cache, allow_pickle=True)
+        return d["verts"], d["tris"], d["cls"], d["bid"], list(d["meta"])
+    import mapbox_earcut as earcut
+    from lxml import etree
+
+    ns = {"bldg": "http://www.opengis.net/citygml/building/2.0",
+          "gml": "http://www.opengis.net/gml",
+          "gen": "http://www.opengis.net/citygml/generics/2.0"}
+    B = "{%s}" % ns["bldg"]
+    x0, y0, x1, y1 = ext
+    verts, tris, cls, bid, meta = [], [], [], [], []
+    nv = 0
+
+    def ring(el):
+        return np.array(el.text.split(), dtype=np.float64).reshape(-1, 3)
+
+    def triangulate(ext_ring, holes):
+        if len(ext_ring) and np.allclose(ext_ring[0], ext_ring[-1]):
+            ext_ring = ext_ring[:-1]
+        holes = [h[:-1] if np.allclose(h[0], h[-1]) else h for h in holes]
+        if not holes and len(ext_ring) == 3:
+            return ext_ring, np.array([[0, 1, 2]])
+        pts = np.vstack([ext_ring] + holes)
+        # project on the plane's dominant axis
+        n = np.cross(pts[1] - pts[0], pts[2] - pts[0])
+        for i in range(2, len(pts) - 1):
+            if np.linalg.norm(n) > 1e-9:
+                break
+            n = np.cross(pts[1] - pts[0], pts[i + 1] - pts[0])
+        drop = int(np.argmax(np.abs(n)))
+        p2 = np.delete(pts, drop, axis=1)
+        ends = np.cumsum([len(ext_ring)] + [len(h) for h in holes]).astype(np.uint32)
+        t = earcut.triangulate_float64(p2, ends).reshape(-1, 3)
+        return pts, t
+
+    for zp in zip_paths:
+        with zipfile.ZipFile(zp) as z:
+            gml = [n for n in z.namelist() if n.endswith(".gml")][0]
+            log(f"  parsing {Path(zp).name}:{gml}")
+            with z.open(gml) as fh:
+                for _, b in etree.iterparse(fh, tag=B + "Building", huge_tree=True):
+                    poslists = b.findall(".//gml:posList", ns)
+                    # quick bbox test on first coordinates of each list
+                    xy = np.array([p.text.split()[:2] for p in poslists], dtype=float)
+                    # keep buildings whose centroid lies inside the extent
+                    mx, my = xy.mean(axis=0)
+                    if not (x0 <= mx <= x1 and y0 <= my <= y1):
+                        b.clear()
+                        continue
+                    kind = b.find(".//gen:stringAttribute[@name='OBJEKTART']/gen:value", ns)
+                    kind = kind.text if kind is not None else ""
+                    if kind == "Unterirdisches Gebaeude":
+                        b.clear()
+                        continue
+                    this = len(meta)
+                    mh = b.find(".//bldg:measuredHeight", ns)
+                    meta.append((b.get("{%s}id" % ns["gml"]), kind,
+                                 float(mh.text) if mh is not None else np.nan))
+                    for surf_tag, c in (("RoofSurface", 0), ("WallSurface", 1)):
+                        for s in b.iter(B + surf_tag):
+                            for poly in s.iter("{%s}Polygon" % ns["gml"]):
+                                ext_el = poly.find("gml:exterior//gml:posList", ns)
+                                holes = [ring(h) for h in poly.findall("gml:interior//gml:posList", ns)]
+                                try:
+                                    p, t = triangulate(ring(ext_el), holes)
+                                except Exception:
+                                    continue
+                                if len(t) == 0:
+                                    continue
+                                verts.append(p)
+                                tris.append(t + nv)
+                                nv += len(p)
+                                cls.append(np.full(len(t), c, np.uint8))
+                                bid.append(np.full(len(t), this, np.int32))
+                    b.clear()
+    verts = np.vstack(verts)
+    tris = np.vstack(tris).astype(np.int64)
+    cls = np.concatenate(cls)
+    bid = np.concatenate(bid)
+    meta = np.array(meta, dtype=object)
+    np.savez_compressed(cache, verts=verts, tris=tris, cls=cls, bid=bid, meta=meta)
+    return verts, tris, cls, bid, list(meta)
+
+
+# --------------------------------------------------------------------------- lidar
+def load_lidar_veg(raw, ext):
+    import laspy
+    xs, ys, zs, cs = [], [], [], []
+    for f in sorted(glob.glob(str(raw / "lidar" / "*.copc.laz"))):
+        with laspy.CopcReader.open(f) as r:
+            b = laspy.copc.Bounds(mins=np.array(ext[:2]), maxs=np.array(ext[2:]))
+            p = r.query(b)
+        c = np.asarray(p.classification)
+        xs.append(np.asarray(p.x)); ys.append(np.asarray(p.y)); zs.append(np.asarray(p.z)); cs.append(c)
+    return np.concatenate(xs), np.concatenate(ys), np.concatenate(zs), np.concatenate(cs)
+
+
+def grid_index(x, y, ext, res, shape):
+    col = ((x - ext[0]) / res).astype(int)
+    row = ((ext[3] - y) / res).astype(int)
+    ok = (row >= 0) & (row < shape[0]) & (col >= 0) & (col < shape[1])
+    return row, col, ok
+
+
+def find_trees(x, y, z, dem, dem_res, ext, tcfg, ortho, ortho_res):
+    res = tcfg["chm_resolution_m"]
+    w = int(round((ext[2] - ext[0]) / res))
+    h = int(round((ext[3] - ext[1]) / res))
+    top = np.full((h, w), -np.inf, np.float32)
+    r, c, ok = grid_index(x, y, ext, res, (h, w))
+    np.maximum.at(top, (r[ok], c[ok]), z[ok].astype(np.float32))
+    # DEM sampled at CHM cell centres
+    f = int(round(res / dem_res))
+    ground = dem[: h * f, : w * f].reshape(h, f, w, f).mean(axis=(1, 3))
+    chm = np.where(np.isfinite(top), top - ground, 0).astype(np.float32)
+    chm = ndimage.median_filter(chm, 3)
+    win = max(3, int(round(tcfg["peak_window_m"] / res)) | 1)
+    peaks = (chm == ndimage.maximum_filter(chm, win)) & (chm >= tcfg["min_height_m"])
+    rr, cc = np.nonzero(peaks)
+    hts = chm[rr, cc]
+    order = np.argsort(-hts)[: tcfg["max_trees"]]
+    rr, cc, hts = rr[order], cc[order], hts[order]
+    tx = ext[0] + (cc + 0.5) * res
+    ty = ext[3] - (rr + 0.5) * res
+    tz = ground[rr, cc]
+    # crown radius from the canopy blob extent (distance to where CHM < 50% height)
+    radius = np.clip(0.22 * hts + 1.0, 1.5, 6.0)
+    # crown colour: mean ortho colour around the top, slightly darkened
+    cols = []
+    for x_, y_, r_ in zip(tx, ty, radius):
+        oc = int((x_ - ext[0]) / ortho_res)
+        orow = int((ext[3] - y_) / ortho_res)
+        k = max(1, int(r_ * 0.6 / ortho_res))
+        patch = ortho[max(0, orow - k): orow + k, max(0, oc - k): oc + k].reshape(-1, 3)
+        cols.append(np.median(patch, axis=0) / 255.0 if len(patch) else (0.2, 0.35, 0.15))
+    return dict(x=tx, y=ty, z=tz, h=hts, r=radius, col=np.array(cols)), chm
+
+
+# --------------------------------------------------------------------------- roads
+def road_raster(work_root, raw, ext, res, shape, buffer_m):
+    from pyogrio.raw import read as ogr_read
+    import shapely
+    from rasterio import features
+    from shapely.geometry import box
+
+    gdb = work_root / "streets" / "amtliches-strassenverzeichnis_ch_2056.gdb"
+    if not gdb.exists():  # zip uses backslash paths – extract manually
+        zp = next((raw / "streets").glob("*.gdb.zip"))
+        with zipfile.ZipFile(zp) as z:
+            for n in z.namelist():
+                out = work_root / "streets" / n.replace("\\", "/")
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(z.read(n))
+    tr = rasterio.transform.from_origin(ext[0], ext[3], res, res)
+    shapes = []
+    def geoms(layer):
+        _, _, wkb, _ = ogr_read(gdb, layer=layer, bbox=ext, read_geometry=True, columns=[])
+        return [g for g in shapely.from_wkb(wkb) if g is not None]
+
+    shapes += [(g.buffer(buffer_m, cap_style="flat"), 1) for g in geoms("PURE_LIN")]
+    shapes += [(g, 1) for g in geoms("PURE_PLY")]
+    shapes = [(g.intersection(box(*ext)), v) for g, v in shapes]
+    shapes = [(g, v) for g, v in shapes if not g.is_empty]
+    if not shapes:
+        return np.zeros(shape, bool)
+    return features.rasterize(shapes, out_shape=shape, transform=tr, fill=0).astype(bool)
+
+
+# --------------------------------------------------------------------------- stage A
+def prepare(cfg, tile, work: Path):
+    raw = cfg["paths"]["raw"]
+    sc = cfg["scene"]
+    ext = tile.ext
+    dres, ores = sc["terrain_resolution_m"], sc["ortho_resolution_m"]
+    lake = sc["lake_level_m"]
+
+    log("DEM ...")
+    dem, _ = load_dem(raw, ext, dres)
+    log(f"  {dem.shape}, {dem.min():.1f}..{dem.max():.1f} m")
+
+    log("ortho ...")
+    ortho_png = work / "ortho.png"
+    ortho = load_ortho(raw, ext, ores)
+    Image.fromarray(ortho).save(ortho_png)
+    log(f"  {ortho.shape}")
+
+    log("buildings ...")
+    zips = sorted(glob.glob(str(raw / "buildings" / "*.citygml.zip")))
+    verts, tris, bcls, bid, meta = parse_citygml(zips, ext, work / "buildings.npz")
+    log(f"  {len(meta)} buildings, {len(tris)} triangles")
+
+    # class raster at DEM resolution
+    shape = dem.shape
+    classes = np.full(shape, 1, np.uint8)  # ground
+    # vegetation: excess-green on ortho (grass, crowns) ...
+    small = np.asarray(Image.fromarray(ortho).resize(shape[::-1], Image.BILINEAR)).astype(float)
+    exg = 2 * small[..., 1] - small[..., 0] - small[..., 2]
+    veg = exg > 18
+    trees, chm = None, None
+    if cfg["data"]["sources"]["lidar"].get("enabled", True) and sc["trees"]["enabled"]:
+        log("LiDAR ...")
+        x, y, z, c = load_lidar_veg(raw, ext)
+        log(f"  {len(x)} points, classes {np.unique(c).tolist()}")
+        v = c == 3
+        trees, chm = find_trees(x[v], y[v], z[v], dem, dres, ext, sc["trees"], ortho, ores)
+        log(f"  {len(trees['x'])} trees")
+        # ... plus LiDAR canopy (> 1 m above ground)
+        chm_up = np.kron(chm, np.ones((int(round(sc["trees"]["chm_resolution_m"] / dres)),) * 2))
+        chm_up = chm_up[: shape[0], : shape[1]]
+        veg |= chm_up > 1.0
+        # water points
+        wr, wc, ok = grid_index(x[c == 9], y[c == 9], ext, dres, shape)
+        water_lidar = np.zeros(shape, bool)
+        water_lidar[wr[ok], wc[ok]] = True
+    else:
+        water_lidar = np.zeros(shape, bool)
+    classes[veg] = 4
+    log("roads ...")
+    roads = road_raster(cfg["paths"]["work"], raw, ext, dres, shape, sc["road_buffer_m"])
+    classes[roads] = 2
+    water = (dem <= lake + 0.2) | ndimage.binary_closing(water_lidar, iterations=2)
+    classes[water] = 3
+    has_water = bool(water.any())
+    log(f"  class shares: " + ", ".join(f"{CLASSES[k][0]}={np.mean(classes == k):.1%}" for k in (1, 2, 3, 4)))
+    lut = np.array([CLASSES[i][1] for i in range(len(CLASSES))], np.uint8)
+    Image.fromarray(lut[classes]).save(work / "classes.png")
+
+    np.savez_compressed(work / "scene_data.npz", dem=dem, classes=classes,
+                        verts=verts, tris=tris, bcls=bcls, bid=bid,
+                        **({f"tree_{k}": v for k, v in trees.items()} if trees else {}))
+    info = dict(tile=tile.__dict__, ext=ext, core=tile.core, dem_res=dres, ortho_res=ores,
+                lake_level=lake, has_water=has_water, n_buildings=len(meta),
+                n_triangles=int(len(tris)), n_trees=int(len(trees["x"])) if trees else 0,
+                dem_min=float(dem.min()), dem_max=float(dem.max()),
+                building_kinds={k: int(sum(1 for m in meta if m[1] == k)) for k in {m[1] for m in meta}},
+                classes={k: v[0] for k, v in CLASSES.items()})
+    write_json(work / "scene_info.json", info)
+    return info
+
+
+# --------------------------------------------------------------------------- stage B
+def assemble_blend(cfg, tile, work: Path):
+    import bpy
+
+    d = np.load(work / "scene_data.npz")
+    sc = cfg["scene"]
+    rng = np.random.default_rng(sc["seed"])
+    ext = tile.ext
+    cx, cy = tile.cx, tile.cy
+    W, H = ext[2] - ext[0], ext[3] - ext[1]
+
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+
+    def uv_from_xy(mesh, xy_local_per_loop):
+        u = (xy_local_per_loop[:, 0] + cx - ext[0]) / W
+        v = (xy_local_per_loop[:, 1] + cy - ext[1]) / H
+        uv = mesh.uv_layers.new(name="plan")
+        uv.data.foreach_set("uv", np.column_stack([u, v]).ravel().astype(np.float32))
+
+    def make_obj(name, verts, faces, mesh_cb=None):
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(verts.tolist() if len(verts) < 1000 else verts, [], faces)
+        me.update()
+        if mesh_cb:
+            mesh_cb(me)
+        ob = bpy.data.objects.new(name, me)
+        scene.collection.objects.link(ob)
+        return ob, me
+
+    def loop_coords(me):
+        co = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get("co", co)
+        co = co.reshape(-1, 3)
+        li = np.empty(len(me.loops), np.int32)
+        me.loops.foreach_get("vertex_index", li)
+        return co[li]
+
+    ortho_img = bpy.data.images.load(str((work / "ortho.png").resolve()))
+    class_img = bpy.data.images.load(str((work / "classes.png").resolve()))
+    class_img.colorspace_settings.name = "Non-Color"
+
+    def mat_ortho(name, mask_class):
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        nt = m.node_tree
+        bsdf = nt.nodes["Principled BSDF"]
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.image = ortho_img
+        tex.interpolation = "Cubic"
+        tex.extension = "EXTEND"
+        uvn = nt.nodes.new("ShaderNodeUVMap")
+        uvn.uv_map = "plan"
+        nt.links.new(uvn.outputs["UV"], tex.inputs["Vector"])
+        nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+        bsdf.inputs["Roughness"].default_value = 0.9
+        m["mask_class"] = mask_class
+        return m
+
+    def mat_attr(name, attr, mask_class, roughness=0.8):
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        nt = m.node_tree
+        bsdf = nt.nodes["Principled BSDF"]
+        a = nt.nodes.new("ShaderNodeAttribute")
+        a.attribute_name = attr
+        a.attribute_type = "GEOMETRY"
+        nt.links.new(a.outputs["Color"], bsdf.inputs["Base Color"])
+        bsdf.inputs["Roughness"].default_value = roughness
+        m["mask_class"] = mask_class
+        return m
+
+    # ---- terrain
+    dem = d["dem"].astype(np.float64)
+    lake = sc["lake_level_m"]
+    under = dem <= lake + 0.2
+    dem = np.where(under, np.minimum(dem, lake - 1.0), dem)  # sink under lake plane
+    res = sc["terrain_resolution_m"]
+    rows, cols = dem.shape
+    xs = ext[0] + (np.arange(cols) + 0.5) * res - cx
+    ys = ext[3] - (np.arange(rows) + 0.5) * res - cy
+    gx, gy = np.meshgrid(xs, ys)
+    tv = np.column_stack([gx.ravel(), gy.ravel(), dem.ravel()])
+    idx = np.arange(rows * cols).reshape(rows, cols)
+    # CCW (seen from above): (r+1,c) -> (r+1,c+1) -> (r,c+1) -> (r,c)
+    q = np.column_stack([idx[1:, :-1].ravel(), idx[1:, 1:].ravel(), idx[:-1, 1:].ravel(), idx[:-1, :-1].ravel()])
+    log(f"terrain mesh {len(tv)} verts")
+    ob, me = make_obj("terrain", tv, q)
+    uv_from_xy(me, loop_coords(me))
+    me.materials.append(mat_ortho("terrain_ortho", "terrain"))
+    me.shade_smooth()
+    # extra uv for the class map (same plan mapping)
+    ob["is_terrain"] = True
+
+    # ---- buildings
+    bv = d["verts"].copy()
+    bv[:, 0] -= cx
+    bv[:, 1] -= cy
+    tris = d["tris"]
+    bcls = d["bcls"]
+    bid = d["bid"]
+    log(f"building mesh {len(bv)} verts / {len(tris)} tris")
+    ob, me = make_obj("buildings", bv, tris)
+    uv_from_xy(me, loop_coords(me))
+    me.materials.append(mat_ortho("roof_ortho", "roof"))
+    me.materials.append(mat_attr("facade", "facade", "building"))
+    me.polygons.foreach_set("material_index", bcls.astype(np.int32))
+    pal = np.array(sc["facade_palette"], np.float32)
+    nb = int(bid.max()) + 1
+    bcol = pal[rng.integers(0, len(pal), nb)] * rng.uniform(0.93, 1.03, (nb, 1)).astype(np.float32)
+    fc = np.column_stack([bcol[bid], np.ones(len(bid), np.float32)])
+    attr = me.attributes.new("facade", "FLOAT_COLOR", "FACE")
+    attr.data.foreach_set("color", fc.ravel())
+    me.update()
+
+    # ---- trees: low-poly ellipsoid crowns + short trunks, merged into one mesh
+    if "tree_x" in d.files and len(d["tree_x"]):
+        import bmesh
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
+        sv = np.array([v.co[:] for v in bm.verts])
+        sf = np.array([[v.index for v in f.verts] for f in bm.faces])
+        bm.free()
+        allv, allf, allc = [], [], []
+        n = 0
+        tg = sc["trees"].get("green_blend", 0.55)
+        green = np.array(sc["trees"].get("green", [0.33, 0.47, 0.22]))
+        for x_, y_, z_, h_, r_, c_ in zip(d["tree_x"], d["tree_y"], d["tree_z"], d["tree_h"], d["tree_r"], d["tree_col"]):
+            rz = min(r_ * 1.15, h_ * 0.45)
+            ctr = np.array([x_ - cx, y_ - cy, z_ + h_ - rz])
+            v = sv * np.array([r_, r_, rz]) + ctr
+            allv.append(v)
+            allf.append(sf + n)
+            n += len(v)
+            # DOP is often leaf-off (grey crowns): blend towards a canonical green
+            col = np.clip((1 - tg) * np.asarray(c_) + tg * green, 0, 1)
+            allc.append(np.tile(np.r_[col, 1.0], (len(sf), 1)))
+        tv = np.vstack(allv)
+        tf = np.vstack(allf)
+        log(f"trees mesh {len(d['tree_x'])} crowns")
+        ob, me = make_obj("trees", tv, tf)
+        me.materials.append(mat_attr("tree", "crown", "vegetation", 1.0))
+        attr = me.attributes.new("crown", "FLOAT_COLOR", "FACE")
+        # ortho colours are sRGB; convert to linear for the shader
+        cc = np.vstack(allc).astype(np.float32)
+        cc[:, :3] = np.where(cc[:, :3] <= 0.04045, cc[:, :3] / 12.92, ((cc[:, :3] + 0.055) / 1.055) ** 2.4)
+        attr.data.foreach_set("color", cc.ravel())
+        me.shade_smooth()
+
+    # ---- lake plane (only where there is water in the extent, else skipped)
+    info = __import__("json").loads((work / "scene_info.json").read_text())
+    if info["has_water"]:
+        hw, hh = W / 2, H / 2  # extent only; land (> lake level) hides it elsewhere
+        ob, me = make_obj("lake", np.array([[-hw, -hh, lake], [hw, -hh, lake], [hw, hh, lake], [-hw, hh, lake]]),
+                          [[0, 1, 2, 3]])
+        m = bpy.data.materials.new("water")
+        m.use_nodes = True
+        b = m.node_tree.nodes["Principled BSDF"]
+        b.inputs["Base Color"].default_value = (0.08, 0.25, 0.45, 1)
+        b.inputs["Roughness"].default_value = 0.25
+        m["mask_class"] = "water"
+        me.materials.append(m)
+
+    scene["tile"] = __import__("json").dumps(info)
+    out = work / "scene.blend"
+    bpy.ops.wm.save_as_mainfile(filepath=str(out.resolve()), compress=True)
+    log(f"saved {out}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--config")
+    ap.add_argument("--center", nargs=2, type=float, metavar=("E", "N"), help="override tile centre (LV95)")
+    ap.add_argument("--name", help="override tile name")
+    ap.add_argument("--skip-prepare", action="store_true")
+    args = ap.parse_args()
+    cfg = load_config(args.config)
+    if args.center:
+        cfg["tile"]["center_lv95"] = args.center
+    if args.name:
+        cfg["tile"]["name"] = args.name
+    tile = tile_from_config(cfg)
+    work = cfg["paths"]["work"] / cfg["tile"]["name"]
+    work.mkdir(parents=True, exist_ok=True)
+    log(f"tile '{cfg['tile']['name']}' centre E={tile.cx} N={tile.cy}")
+    if not args.skip_prepare:
+        prepare(cfg, tile, work)
+    assemble_blend(cfg, tile, work)
+
+
+if __name__ == "__main__":
+    main()

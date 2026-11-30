@@ -1,0 +1,128 @@
+# Isometric Thalwil – single test tile configuration.
+# All coordinates are LV95 (EPSG:2056) unless stated otherwise; heights are LN02 (m a.s.l.).
+
+tile:
+  name: bahnhof
+  # Centre given in WGS84; converted to LV95 with pyproj (see common.py).
+  center_wgs84: {lat: 47.2953, lon: 8.5647}
+  # Optional override (LV95). If set, takes precedence over center_wgs84.
+  center_lv95: null
+  size_m: 250          # tile edge length in plan
+  buffer_m: 50         # extra context on every side (rendered, cropped later)
+
+paths:
+  raw: data/raw        # untouched downloads (git-ignored)
+  work: data/work      # derived intermediates (git-ignored)
+  out: out
+
+data:
+  stac_root: https://data.geo.admin.ch/api/stac/v0.9
+  # For each source: STAC collection id + a regex picking the asset; the newest
+  # item (by datetime) per spatial tile is used unless `year` is pinned.
+  sources:
+    buildings:
+      collection: ch.swisstopo.swissbuildings3d_3_0
+      asset_regex: '\.citygml\.zip$'
+      # Items are per LK25 map sheet section (e.g. 1111-21); national GDB-only
+      # items exist too – skip anything without a tile suffix.
+      item_regex: '_\d{4}_\d{4}-\d{2}$'
+      year: null
+    dem:
+      collection: ch.swisstopo.swissalti3d
+      asset_regex: '_0\.5_2056_5728\.tif$'
+      year: null
+    ortho:
+      collection: ch.swisstopo.swissimage-dop10
+      asset_regex: '_0\.1_2056\.tif$'
+      year: null
+    lidar:
+      enabled: true    # only needed for trees + water/vegetation mask
+      collection: ch.swisstopo.swisssurface3d
+      asset_regex: '\.(copc\.laz|las\.zip)$'
+      year: null
+    streets:
+      # Official street directory (centre lines) – used only for the road class
+      # in the mask. National file, ~74 MB.
+      collection: ch.swisstopo.amtliches-strassenverzeichnis
+      asset_regex: '_2056\.gdb\.zip$'
+      year: null
+
+scene:
+  terrain_resolution_m: 0.5   # resample DEM (0.5 = native)
+  ortho_resolution_m: 0.1     # texture resolution for terrain/roof drape
+  lake_level_m: 406.0         # Zürichsee mean level (~405.9 m)
+  road_buffer_m: 3.0          # half-width applied to street centre lines for the mask
+  trees:
+    enabled: true
+    min_height_m: 4.0         # canopy height above DEM to count as tree
+    peak_window_m: 5.0        # local-maximum window for tree tops
+    chm_resolution_m: 1.0
+    max_trees: 4000
+    green: [0.33, 0.47, 0.22]   # sRGB crown colour target
+    green_blend: 0.55         # 0 = pure orthophoto colour (often leaf-off grey)
+  facade_palette:             # random per-building facade colours (light/pastel)
+    - [0.93, 0.91, 0.86]
+    - [0.95, 0.94, 0.92]
+    - [0.92, 0.86, 0.76]
+    - [0.88, 0.89, 0.84]
+    - [0.94, 0.88, 0.82]
+    - [0.86, 0.88, 0.90]
+  seed: 42
+
+render:
+  resolution: 1024
+  engine: CYCLES              # CYCLES (CPU, headless-safe) or BLENDER_EEVEE_NEXT
+  samples: 64
+  # Direction FROM the tile centre TO the camera, degrees clockwise from north.
+  # 'auto'       = 45 deg off the dominant building/street grid (classic diamond look),
+  #                choosing the diagonal closest to the downslope direction so the
+  #                camera sits on the lake side looking uphill. For a multi-tile map,
+  #                pin the value once so all tiles share one camera.
+  # 'auto_north' = 45 deg off north instead of off the building grid.
+  # or a number, e.g. 87.5
+  azimuth_deg: auto
+  projections:
+    dimetric:  {elevation_deg: 26.565}   # atan(1/2): exact 2:1 pixel-art lines
+    isometric: {elevation_deg: 35.264}   # atan(1/sqrt 2): true isometric
+  # Ortho scale = projected width of the core tile (size*sqrt2) * margin
+  frame_margin: 1.0
+  # Sun relative to the camera azimuth: +40 deg = from the screen's upper left, so
+  # left-facing facades are lit and right-facing ones darker (classic city-builder
+  # look). Use `azimuth_deg` instead for an absolute direction. Note: the DOP has
+  # baked-in midday shadows from ~S, which will not match this light.
+  sun: {relative_azimuth_deg: 40, elevation_deg: 40, strength: 2.5}
+  world_strength: 0.5
+  background: [0.0, 0.0, 0.0, 0.0]       # transparent outside the data area
+
+stylize:
+  samples_per_model: 3
+  prompt: >-
+    Redraw this exact scene as clean isometric pixel art in the style of SimCity 2000 /
+    classic 90s city builders. Keep every building's position, footprint, height and roof
+    shape exactly. Keep the railway, streets, lake shore and trees where they are.
+    Swiss lakeside town: pitched tiled roofs, white and pastel facades, red-and-white SBB
+    train at the station, lake in calm blue with subtle pixel dithering. No text, no people
+    labels, no perspective distortion, no vignette.
+  # Extra reference images sent alongside render_color.png where supported.
+  extra_inputs: [render_edges.png, render_depth.png]
+  # Background colour composited under the transparent render before upload.
+  input_background: [38, 40, 48]
+  # Model IDs are NOT hardcoded: stylize.py lists the provider's models at run
+  # time and uses the first preferred ID that exists (override with `model`).
+  # Preference lists as of 2026-11 (OpenAI model docs / Gemini image-generation docs).
+  # Prices are left null on purpose – fill them from the providers' pricing pages;
+  # token usage is always logged so cost can be computed afterwards.
+  models:
+    openai:
+      enabled: true
+      model: null
+      prefer: [gpt-image-2.6-sunburst, gpt-image-2.5-sunburst, gpt-image-2.5-flare, gpt-image-2]
+      size: 1024x1024
+      quality: high
+      price_per_1m_tokens: {input_text: null, input_image: null, output_image: null}
+    gemini:
+      enabled: true
+      model: null
+      prefer: [gemini-nano-banana-2.1, gemini-3-pro-image, gemini-3.1-flash-image, gemini-2.5-flash-image]
+      aspect_ratio: "1:1"
+      price_per_1m_tokens: {input: null, output_image: null}

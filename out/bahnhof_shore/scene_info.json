@@ -1,0 +1,47 @@
+{
+  "tile": {
+    "cx": 2685277.0,
+    "cy": 1238967.0,
+    "size": 250.0,
+    "buffer": 50.0
+  },
+  "ext": [
+    2685102.0,
+    1238792.0,
+    2685452.0,
+    1239142.0
+  ],
+  "core": [
+    2685152.0,
+    1238842.0,
+    2685402.0,
+    1239092.0
+  ],
+  "dem_res": 0.5,
+  "ortho_res": 0.1,
+  "lake_level": 406.0,
+  "has_water": true,
+  "n_buildings": 84,
+  "n_triangles": 7311,
+  "n_trees": 449,
+  "dem_min": 405.61468505859375,
+  "dem_max": 450.15478515625,
+  "building_kinds": {
+    "Im Bau": 1,
+    "Offenes Gebaeude": 1,
+    "Gebaeude Einzelhaus": 80,
+    "Flugdach": 2
+  },
+  "classes": {
+    "0": "background",
+    "1": "ground",
+    "2": "road",
+    "3": "water",
+    "4": "vegetation",
+    "5": "building",
+    "6": "roof"
+  },
+  "downslope_azimuth_deg": 52.72818830683973,
+  "building_axis_deg": 53.84490327018805,
+  "camera_azimuth_deg": 8.8
+}
