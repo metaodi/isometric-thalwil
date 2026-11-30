@@ -1,0 +1,1402 @@
+[
+  {
+    "id": 20,
+    "egid": "63164",
+    "gml_id": "ID_928C351F-E5AA-4E5F-A97A-C58D0B159F2C",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 14.82,
+    "pixels": 15245,
+    "bbox_px": [
+      469,
+      205,
+      660,
+      346
+    ]
+  },
+  {
+    "id": 32,
+    "egid": "210219370",
+    "gml_id": "ID_FFE4944A-7C3A-433F-8DE5-76E4BEE07050",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 18.56,
+    "pixels": 12988,
+    "bbox_px": [
+      236,
+      288,
+      393,
+      412
+    ]
+  },
+  {
+    "id": 8,
+    "egid": "2291196",
+    "gml_id": "ID_823ECC27-81B6-4B1E-8950-445C1C2AA575",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 14.24,
+    "pixels": 10698,
+    "bbox_px": [
+      594,
+      655,
+      779,
+      786
+    ]
+  },
+  {
+    "id": 12,
+    "egid": "2291202",
+    "gml_id": "ID_3C09836C-BF1C-457C-A1AB-C45D2A6C4A10",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 12.85,
+    "pixels": 9705,
+    "bbox_px": [
+      552,
+      735,
+      699,
+      851
+    ]
+  },
+  {
+    "id": 87,
+    "egid": "201000118",
+    "gml_id": "ID_F6DB7C72-9EF1-410A-B699-D7112EB61A69",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.72,
+    "pixels": 7415,
+    "bbox_px": [
+      435,
+      666,
+      556,
+      770
+    ]
+  },
+  {
+    "id": 24,
+    "egid": "63165",
+    "gml_id": "ID_01C3D316-47FF-4ABC-975E-CC5778962484",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 16.63,
+    "pixels": 7070,
+    "bbox_px": [
+      573,
+      126,
+      726,
+      238
+    ]
+  },
+  {
+    "id": 66,
+    "egid": "64178",
+    "gml_id": "ID_0B67A505-2724-432E-8B1C-74646DF5670C",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 20.16,
+    "pixels": 5928,
+    "bbox_px": [
+      19,
+      417,
+      119,
+      513
+    ]
+  },
+  {
+    "id": 34,
+    "egid": "63020",
+    "gml_id": "ID_2C29E61F-035E-4D40-A43D-0024F7719F2E",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 13.38,
+    "pixels": 5567,
+    "bbox_px": [
+      868,
+      525,
+      973,
+      617
+    ]
+  },
+  {
+    "id": 26,
+    "egid": "64182",
+    "gml_id": "ID_92330503-97DF-49E7-95AC-CB4964D9FE74",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 18.57,
+    "pixels": 5207,
+    "bbox_px": [
+      209,
+      542,
+      305,
+      636
+    ]
+  },
+  {
+    "id": 63,
+    "egid": "210288928",
+    "gml_id": "ID_07F0C2B4-B294-41DD-8D72-ACB2C19B0C5D",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 18.17,
+    "pixels": 5026,
+    "bbox_px": [
+      166,
+      289,
+      254,
+      380
+    ]
+  },
+  {
+    "id": 7,
+    "egid": "63025",
+    "gml_id": "ID_6D553140-66F2-4408-83C9-04D92E682D24",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 13.52,
+    "pixels": 4334,
+    "bbox_px": [
+      913,
+      666,
+      1003,
+      749
+    ]
+  },
+  {
+    "id": 17,
+    "egid": "63013",
+    "gml_id": "ID_6A78D789-4313-4029-8702-0834CE67B58F",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 16.0,
+    "pixels": 4054,
+    "bbox_px": [
+      606,
+      467,
+      690,
+      556
+    ]
+  },
+  {
+    "id": 83,
+    "egid": "63114",
+    "gml_id": "ID_83AA9CF6-73A5-4845-8EBD-82019B4EA17C",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 14.2,
+    "pixels": 4033,
+    "bbox_px": [
+      802,
+      251,
+      916,
+      332
+    ]
+  },
+  {
+    "id": 92,
+    "egid": "63163",
+    "gml_id": "ID_0ACA31BA-1F74-4588-B336-DFB50FFD73C1",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 14.9,
+    "pixels": 4016,
+    "bbox_px": [
+      488,
+      329,
+      569,
+      408
+    ]
+  },
+  {
+    "id": 21,
+    "egid": "64146",
+    "gml_id": "ID_5092DEA6-C727-471E-AAC8-F7FC0359367E",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 5.98,
+    "pixels": 3930,
+    "bbox_px": [
+      475,
+      616,
+      594,
+      686
+    ]
+  },
+  {
+    "id": 14,
+    "egid": null,
+    "gml_id": "ID_9DC931FC-76C6-4DDB-AD64-4AD0ECC39DD4",
+    "kind": "Flugdach",
+    "height_m": null,
+    "pixels": 3872,
+    "bbox_px": [
+      476,
+      564,
+      727,
+      695
+    ]
+  },
+  {
+    "id": 60,
+    "egid": "2291132",
+    "gml_id": "ID_6A469AF2-0F97-4851-BBEF-44E068CC31D4",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 16.5,
+    "pixels": 3739,
+    "bbox_px": [
+      453,
+      294,
+      529,
+      373
+    ]
+  },
+  {
+    "id": 64,
+    "egid": "63046",
+    "gml_id": "ID_00E29515-1EE8-4C15-B6AA-A798D439B567",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 13.27,
+    "pixels": 3722,
+    "bbox_px": [
+      754,
+      322,
+      845,
+      388
+    ]
+  },
+  {
+    "id": 13,
+    "egid": null,
+    "gml_id": "ID_C2E625F7-4764-4565-AA63-5D6CE8C170A6",
+    "kind": "Flugdach",
+    "height_m": null,
+    "pixels": 3720,
+    "bbox_px": [
+      504,
+      545,
+      754,
+      676
+    ]
+  },
+  {
+    "id": 78,
+    "egid": "210200110",
+    "gml_id": "ID_F86B2EB3-DA57-4F0B-9CC5-8D5C01B718F2",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 8.59,
+    "pixels": 3591,
+    "bbox_px": [
+      241,
+      490,
+      351,
+      564
+    ]
+  },
+  {
+    "id": 48,
+    "egid": "2290955",
+    "gml_id": "ID_1D7D031A-D5BC-4B14-9569-1C561D6ECEB9",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 16.31,
+    "pixels": 3532,
+    "bbox_px": [
+      536,
+      434,
+      618,
+      507
+    ]
+  },
+  {
+    "id": 58,
+    "egid": "63021",
+    "gml_id": "ID_C6963BD8-7083-40CC-9689-BFE7369219BB",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.5,
+    "pixels": 3499,
+    "bbox_px": [
+      767,
+      583,
+      849,
+      657
+    ]
+  },
+  {
+    "id": 31,
+    "egid": "63158",
+    "gml_id": "ID_C0731085-60B6-403F-8FB9-D7F5EF159220",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 16.39,
+    "pixels": 3485,
+    "bbox_px": [
+      393,
+      253,
+      463,
+      330
+    ]
+  },
+  {
+    "id": 1,
+    "egid": "64212",
+    "gml_id": "ID_3A16D474-1444-402F-B9FC-4907D5E4DE33",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 11.16,
+    "pixels": 3436,
+    "bbox_px": [
+      219,
+      823,
+      298,
+      897
+    ]
+  },
+  {
+    "id": 28,
+    "egid": "210202333",
+    "gml_id": "ID_1FFF21C9-F0E3-4674-91DF-E59B88DB9575",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 9.51,
+    "pixels": 3423,
+    "bbox_px": [
+      457,
+      163,
+      542,
+      234
+    ]
+  },
+  {
+    "id": 50,
+    "egid": "63014",
+    "gml_id": "ID_89D00D3E-929B-46DC-B46E-F380484F8AD0",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 14.26,
+    "pixels": 3198,
+    "bbox_px": [
+      694,
+      454,
+      765,
+      522
+    ]
+  },
+  {
+    "id": 55,
+    "egid": "63016",
+    "gml_id": "ID_3107542A-B9E7-4B6D-9BFE-4C126B26CFEF",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.77,
+    "pixels": 3148,
+    "bbox_px": [
+      754,
+      494,
+      832,
+      561
+    ]
+  },
+  {
+    "id": 5,
+    "egid": "63030",
+    "gml_id": "ID_EE84216D-2110-441F-9DF9-512AE30638AD",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 14.73,
+    "pixels": 3126,
+    "bbox_px": [
+      980,
+      698,
+      1024,
+      789
+    ]
+  },
+  {
+    "id": 10,
+    "egid": "3063561",
+    "gml_id": "ID_D579EEF8-FC44-4293-9EA5-6696A92C64EF",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 9.69,
+    "pixels": 2985,
+    "bbox_px": [
+      396,
+      812,
+      454,
+      885
+    ]
+  },
+  {
+    "id": 35,
+    "egid": "63154",
+    "gml_id": "ID_E0B6D255-CBFC-4FE9-AF9A-9726E53F571B",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.69,
+    "pixels": 2959,
+    "bbox_px": [
+      379,
+      209,
+      452,
+      276
+    ]
+  },
+  {
+    "id": 39,
+    "egid": "210181307",
+    "gml_id": "ID_EE44FE0B-026A-47E4-A25C-01ED09112FE3",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 16.64,
+    "pixels": 2941,
+    "bbox_px": [
+      751,
+      421,
+      808,
+      495
+    ]
+  },
+  {
+    "id": 41,
+    "egid": "210279423",
+    "gml_id": "ID_3595923C-5A1F-4094-A55F-E4AD7213E15E",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 12.33,
+    "pixels": 2941,
+    "bbox_px": [
+      754,
+      127,
+      810,
+      202
+    ]
+  },
+  {
+    "id": 85,
+    "egid": "210219367",
+    "gml_id": "ID_9D228CBB-5ADA-48BD-89C6-917F0878C7B6",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 18.94,
+    "pixels": 2855,
+    "bbox_px": [
+      236,
+      249,
+      308,
+      326
+    ]
+  },
+  {
+    "id": 42,
+    "egid": "63015",
+    "gml_id": "ID_2A71F68F-4A9C-400F-B30D-5DD2BD63305A",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 14.35,
+    "pixels": 2832,
+    "bbox_px": [
+      673,
+      516,
+      743,
+      582
+    ]
+  },
+  {
+    "id": 79,
+    "egid": "63152",
+    "gml_id": "ID_B07BEC19-4760-467D-9583-B48BFB96DD19",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.63,
+    "pixels": 2830,
+    "bbox_px": [
+      326,
+      174,
+      405,
+      241
+    ]
+  },
+  {
+    "id": 82,
+    "egid": null,
+    "gml_id": "ID_28D536DB-7011-431A-A690-60C71EB5F7CD",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 14.81,
+    "pixels": 2813,
+    "bbox_px": [
+      145,
+      204,
+      208,
+      308
+    ]
+  },
+  {
+    "id": 90,
+    "egid": "210191062",
+    "gml_id": "ID_C455DC6F-2EAD-43E3-8DBC-ECD913B41D0A",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.96,
+    "pixels": 2651,
+    "bbox_px": [
+      859,
+      480,
+      912,
+      551
+    ]
+  },
+  {
+    "id": 9,
+    "egid": "3063566",
+    "gml_id": "ID_D6799AB4-45FE-4334-BCFE-906C55C68EBC",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 9.72,
+    "pixels": 2647,
+    "bbox_px": [
+      146,
+      786,
+      209,
+      854
+    ]
+  },
+  {
+    "id": 84,
+    "egid": "63074",
+    "gml_id": "ID_6CD4312A-5C6E-420F-8BD4-9637CAAF2F37",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 11.21,
+    "pixels": 2646,
+    "bbox_px": [
+      685,
+      395,
+      762,
+      458
+    ]
+  },
+  {
+    "id": 100,
+    "egid": "63120",
+    "gml_id": "ID_2D015002-0C0C-4F07-8D0A-A6C5D38CEA47",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 13.0,
+    "pixels": 2501,
+    "bbox_px": [
+      807,
+      186,
+      888,
+      252
+    ]
+  },
+  {
+    "id": 101,
+    "egid": "210206486",
+    "gml_id": "ID_5771C38C-3173-4D52-BBE6-C546997B5572",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 16.32,
+    "pixels": 2496,
+    "bbox_px": [
+      663,
+      176,
+      735,
+      259
+    ]
+  },
+  {
+    "id": 54,
+    "egid": "2290951",
+    "gml_id": "ID_4D1CBF7D-2DC3-49DA-92BB-0C8CDAC659DE",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 13.34,
+    "pixels": 2489,
+    "bbox_px": [
+      248,
+      718,
+      320,
+      781
+    ]
+  },
+  {
+    "id": 74,
+    "egid": "63113",
+    "gml_id": "ID_2036C03D-2F59-4327-B071-BDD543A6C9DC",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.71,
+    "pixels": 2382,
+    "bbox_px": [
+      739,
+      234,
+      792,
+      300
+    ]
+  },
+  {
+    "id": 25,
+    "egid": "63022",
+    "gml_id": "ID_059384D5-A808-4B4C-9E39-D2D01FA329C4",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 14.72,
+    "pixels": 2273,
+    "bbox_px": [
+      834,
+      615,
+      893,
+      684
+    ]
+  },
+  {
+    "id": 43,
+    "egid": "63012",
+    "gml_id": "ID_D311D787-6C31-4A7B-90D7-96D7C8A85040",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.39,
+    "pixels": 2272,
+    "bbox_px": [
+      604,
+      410,
+      672,
+      464
+    ]
+  },
+  {
+    "id": 71,
+    "egid": "63162",
+    "gml_id": "ID_A1C96AE3-C26C-4325-915C-C1B85455D3D2",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 14.81,
+    "pixels": 2267,
+    "bbox_px": [
+      457,
+      416,
+      519,
+      479
+    ]
+  },
+  {
+    "id": 51,
+    "egid": "210191110",
+    "gml_id": "ID_3FDC4F57-76E0-45D7-A9F3-ADFD67E99AE4",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.92,
+    "pixels": 2252,
+    "bbox_px": [
+      807,
+      450,
+      861,
+      521
+    ]
+  },
+  {
+    "id": 72,
+    "egid": "3020003",
+    "gml_id": "ID_03552E71-ED4E-42A8-BEAF-A5020808BB83",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.46,
+    "pixels": 2243,
+    "bbox_px": [
+      932,
+      467,
+      984,
+      531
+    ]
+  },
+  {
+    "id": 33,
+    "egid": "63018",
+    "gml_id": "ID_3E9C9B9D-CD2E-47CB-A14D-912A2D8161A3",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 13.26,
+    "pixels": 2156,
+    "bbox_px": [
+      820,
+      526,
+      876,
+      585
+    ]
+  },
+  {
+    "id": 49,
+    "egid": "63017",
+    "gml_id": "ID_E82530E6-DD6E-494D-8596-D609B9C3802D",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.58,
+    "pixels": 2148,
+    "bbox_px": [
+      721,
+      541,
+      776,
+      603
+    ]
+  },
+  {
+    "id": 98,
+    "egid": "2290954",
+    "gml_id": "ID_FC3458F8-1A78-4498-BE74-C3019F3751FB",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 13.67,
+    "pixels": 2080,
+    "bbox_px": [
+      658,
+      431,
+      719,
+      494
+    ]
+  },
+  {
+    "id": 96,
+    "egid": "64181",
+    "gml_id": "ID_285A898B-6BC0-4BF2-9FF1-9C8500595AAF",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 16.14,
+    "pixels": 2053,
+    "bbox_px": [
+      202,
+      516,
+      260,
+      581
+    ]
+  },
+  {
+    "id": 73,
+    "egid": "191976520",
+    "gml_id": "ID_C87699F3-77D6-420E-B691-3CEB743E1C9C",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 10.69,
+    "pixels": 2029,
+    "bbox_px": [
+      57,
+      510,
+      127,
+      562
+    ]
+  },
+  {
+    "id": 68,
+    "egid": "63045",
+    "gml_id": "ID_1FD83BD6-EAF8-4FE0-AD08-D503A8BC839D",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 14.97,
+    "pixels": 1987,
+    "bbox_px": [
+      712,
+      290,
+      763,
+      343
+    ]
+  },
+  {
+    "id": 45,
+    "egid": "63051",
+    "gml_id": "ID_0CDB9322-777E-4034-8DA8-2F59E51FC02C",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 14.88,
+    "pixels": 1982,
+    "bbox_px": [
+      970,
+      410,
+      1018,
+      467
+    ]
+  },
+  {
+    "id": 65,
+    "egid": "64177",
+    "gml_id": "ID_25FE3A1D-6E61-4727-BAE3-C319C069C7FA",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 12.9,
+    "pixels": 1957,
+    "bbox_px": [
+      109,
+      474,
+      168,
+      528
+    ]
+  },
+  {
+    "id": 99,
+    "egid": "63141",
+    "gml_id": "ID_FDAB6C45-DC73-41D4-ADD0-D7AE24BE63FB",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.08,
+    "pixels": 1931,
+    "bbox_px": [
+      75,
+      273,
+      127,
+      327
+    ]
+  },
+  {
+    "id": 22,
+    "egid": "210220678",
+    "gml_id": "ID_00AE1A32-BA96-4DC7-86B4-52148C576904",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 11.07,
+    "pixels": 1922,
+    "bbox_px": [
+      149,
+      621,
+      214,
+      683
+    ]
+  },
+  {
+    "id": 75,
+    "egid": "64170",
+    "gml_id": "ID_C5118A7E-6452-4314-A014-88485130E73B",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 9.47,
+    "pixels": 1917,
+    "bbox_px": [
+      23,
+      634,
+      81,
+      691
+    ]
+  },
+  {
+    "id": 52,
+    "egid": "63161",
+    "gml_id": "ID_67913891-01F3-4B8B-9B0A-B71B326DA3A2",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 14.41,
+    "pixels": 1907,
+    "bbox_px": [
+      422,
+      396,
+      483,
+      459
+    ]
+  },
+  {
+    "id": 16,
+    "egid": "210040329",
+    "gml_id": "ID_879AE994-D9BB-4551-A246-5E30FE6E9E16",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 8.9,
+    "pixels": 1892,
+    "bbox_px": [
+      115,
+      593,
+      178,
+      648
+    ]
+  },
+  {
+    "id": 46,
+    "egid": "63019",
+    "gml_id": "ID_8D91D37E-A0E6-42B2-A556-B3F47966F89E",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.78,
+    "pixels": 1879,
+    "bbox_px": [
+      756,
+      562,
+      810,
+      620
+    ]
+  },
+  {
+    "id": 2,
+    "egid": "64165",
+    "gml_id": "ID_2E374FA4-A08A-4AD3-AC6C-1E9291A2B29C",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 9.29,
+    "pixels": 1844,
+    "bbox_px": [
+      415,
+      766,
+      469,
+      824
+    ]
+  },
+  {
+    "id": 95,
+    "egid": "2290958",
+    "gml_id": "ID_C472BEDD-3A56-4AAC-A0B6-B1C38722D13A",
+    "kind": "Im Bau",
+    "height_m": 15.84,
+    "pixels": 1814,
+    "bbox_px": [
+      567,
+      372,
+      616,
+      431
+    ]
+  },
+  {
+    "id": 3,
+    "egid": "63026",
+    "gml_id": "ID_8B2C9BCC-37D5-4E80-93E8-B6E45DAA2599",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.01,
+    "pixels": 1813,
+    "bbox_px": [
+      980,
+      617,
+      1024,
+      681
+    ]
+  },
+  {
+    "id": 86,
+    "egid": "64208",
+    "gml_id": "ID_D7CC50C4-A79B-4376-B0C6-AB909BB9A1F1",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 9.65,
+    "pixels": 1804,
+    "bbox_px": [
+      115,
+      754,
+      170,
+      819
+    ]
+  },
+  {
+    "id": 94,
+    "egid": null,
+    "gml_id": "ID_04EA9656-F48B-423B-A7A9-D6D26D1522C0",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 7.72,
+    "pixels": 1706,
+    "bbox_px": [
+      78,
+      569,
+      139,
+      620
+    ]
+  },
+  {
+    "id": 44,
+    "egid": "63027",
+    "gml_id": "ID_C7EB812E-B9B6-4B6D-AAED-1E53B3C8C359",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 13.09,
+    "pixels": 1696,
+    "bbox_px": [
+      592,
+      345,
+      651,
+      394
+    ]
+  },
+  {
+    "id": 36,
+    "egid": "63142",
+    "gml_id": "ID_DFDD4CBB-DE67-419E-96BB-EF1726514626",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 13.76,
+    "pixels": 1678,
+    "bbox_px": [
+      118,
+      297,
+      166,
+      351
+    ]
+  },
+  {
+    "id": 77,
+    "egid": "64180",
+    "gml_id": "ID_88DD0507-DC22-44C9-BBF1-9A7BBE581704",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.07,
+    "pixels": 1604,
+    "bbox_px": [
+      156,
+      504,
+      218,
+      560
+    ]
+  },
+  {
+    "id": 6,
+    "egid": "63023",
+    "gml_id": "ID_B8CC3A16-4631-4A7C-AA6C-D90F42E9F26C",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.18,
+    "pixels": 1594,
+    "bbox_px": [
+      870,
+      639,
+      930,
+      701
+    ]
+  },
+  {
+    "id": 89,
+    "egid": "63049",
+    "gml_id": "ID_B89C462D-BC31-48A0-B804-0EE4B31862D9",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 11.48,
+    "pixels": 1570,
+    "bbox_px": [
+      913,
+      401,
+      972,
+      448
+    ]
+  },
+  {
+    "id": 38,
+    "egid": "64167",
+    "gml_id": "ID_CB35A0D3-DE2F-41DF-9C10-88036F59CDA8",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 6.66,
+    "pixels": 1513,
+    "bbox_px": [
+      78,
+      675,
+      143,
+      718
+    ]
+  },
+  {
+    "id": 62,
+    "egid": "63153",
+    "gml_id": "ID_8A281226-E066-45C7-8649-6D1E11FD7D35",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 17.17,
+    "pixels": 1465,
+    "bbox_px": [
+      210,
+      238,
+      257,
+      296
+    ]
+  },
+  {
+    "id": 93,
+    "egid": "63076",
+    "gml_id": "ID_8D451897-C298-4CD6-A1F8-40A222AC4399",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 8.76,
+    "pixels": 1410,
+    "bbox_px": [
+      817,
+      420,
+      872,
+      460
+    ]
+  },
+  {
+    "id": 27,
+    "egid": "63136",
+    "gml_id": "ID_B92618F5-B439-40EE-AF58-6A0F43CA3C57",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 13.37,
+    "pixels": 1367,
+    "bbox_px": [
+      31,
+      258,
+      68,
+      307
+    ]
+  },
+  {
+    "id": 56,
+    "egid": "63028",
+    "gml_id": "ID_E252D9A2-39C5-4533-8C80-ACFEE61A9DAD",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 7.7,
+    "pixels": 1354,
+    "bbox_px": [
+      630,
+      318,
+      676,
+      372
+    ]
+  },
+  {
+    "id": 61,
+    "egid": "63024",
+    "gml_id": "ID_0D2E7E30-CE83-4181-9860-1427387AEED5",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 8.72,
+    "pixels": 1260,
+    "bbox_px": [
+      952,
+      579,
+      1006,
+      623
+    ]
+  },
+  {
+    "id": 69,
+    "egid": "201023286",
+    "gml_id": "ID_8C7F6E06-9BD6-47C9-8DB6-97CD3527C817",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 12.61,
+    "pixels": 1227,
+    "bbox_px": [
+      0,
+      540,
+      36,
+      590
+    ]
+  },
+  {
+    "id": 97,
+    "egid": null,
+    "gml_id": "ID_3723D516-261B-46DE-B9C5-2ACF8FBCEFCB",
+    "kind": "Im Bau",
+    "height_m": 4.89,
+    "pixels": 1205,
+    "bbox_px": [
+      876,
+      449,
+      922,
+      491
+    ]
+  },
+  {
+    "id": 76,
+    "egid": "63121",
+    "gml_id": "ID_99C883C8-C6C1-479D-A50C-9456A90F8620",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 13.02,
+    "pixels": 1114,
+    "bbox_px": [
+      853,
+      162,
+      901,
+      208
+    ]
+  },
+  {
+    "id": 91,
+    "egid": "63048",
+    "gml_id": "ID_0497512A-C68B-48A2-A59C-4B0B4EDC8951",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 10.97,
+    "pixels": 1095,
+    "bbox_px": [
+      873,
+      370,
+      917,
+      409
+    ]
+  },
+  {
+    "id": 81,
+    "egid": "2291100",
+    "gml_id": "ID_9131C934-952A-4426-AA9D-F1612472C208",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 10.3,
+    "pixels": 1074,
+    "bbox_px": [
+      964,
+      341,
+      1019,
+      391
+    ]
+  },
+  {
+    "id": 88,
+    "egid": "64179",
+    "gml_id": "ID_13905E78-2D4F-4A4B-9714-868A0D3FAFDE",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 15.04,
+    "pixels": 841,
+    "bbox_px": [
+      158,
+      494,
+      201,
+      550
+    ]
+  },
+  {
+    "id": 70,
+    "egid": "63118",
+    "gml_id": "ID_E460A4E4-F742-4FB6-BF9F-E6B1ED1D1D3C",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 12.48,
+    "pixels": 815,
+    "bbox_px": [
+      926,
+      243,
+      968,
+      291
+    ]
+  },
+  {
+    "id": 40,
+    "egid": "63116",
+    "gml_id": "ID_33D027C5-6308-45B5-882A-8A60E294F0A2",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 11.17,
+    "pixels": 809,
+    "bbox_px": [
+      872,
+      228,
+      912,
+      261
+    ]
+  },
+  {
+    "id": 4,
+    "egid": "210203158",
+    "gml_id": "ID_BD30DCF6-8FE8-4B5C-A3F9-D643B5075909",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 8.63,
+    "pixels": 783,
+    "bbox_px": [
+      358,
+      731,
+      418,
+      783
+    ]
+  },
+  {
+    "id": 15,
+    "egid": "210200112",
+    "gml_id": "ID_4FDDB582-D988-48BE-8972-87955D8ABC79",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 2.88,
+    "pixels": 733,
+    "bbox_px": [
+      447,
+      601,
+      490,
+      633
+    ]
+  },
+  {
+    "id": 57,
+    "egid": "200297340",
+    "gml_id": "ID_52A37D24-AD47-4C9F-B18C-E67AB1BB346E",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 11.67,
+    "pixels": 717,
+    "bbox_px": [
+      15,
+      533,
+      52,
+      582
+    ]
+  },
+  {
+    "id": 37,
+    "egid": "63081",
+    "gml_id": "ID_DE728A9E-F05D-49FB-B726-9C1B1E36A1C7",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 12.04,
+    "pixels": 706,
+    "bbox_px": [
+      940,
+      304,
+      975,
+      345
+    ]
+  },
+  {
+    "id": 47,
+    "egid": "63119",
+    "gml_id": "ID_0B563F02-8404-4DB5-806B-60BECA198C6F",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 8.3,
+    "pixels": 651,
+    "bbox_px": [
+      787,
+      222,
+      826,
+      258
+    ]
+  },
+  {
+    "id": 30,
+    "egid": "210108828",
+    "gml_id": "ID_F8766A35-3F9B-4C90-841C-0284248D2ECD",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 7.47,
+    "pixels": 641,
+    "bbox_px": [
+      318,
+      657,
+      369,
+      695
+    ]
+  },
+  {
+    "id": 18,
+    "egid": "63137",
+    "gml_id": "ID_BA4FE3E4-AC0A-4C0D-A0AA-73D7408D63AB",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 13.09,
+    "pixels": 451,
+    "bbox_px": [
+      40,
+      248,
+      75,
+      292
+    ]
+  },
+  {
+    "id": 53,
+    "egid": "210200090",
+    "gml_id": "ID_67DDE9E2-BAB7-429E-A452-3C8F13523D40",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 2.79,
+    "pixels": 357,
+    "bbox_px": [
+      937,
+      450,
+      964,
+      473
+    ]
+  },
+  {
+    "id": 67,
+    "egid": "63047",
+    "gml_id": "ID_30865C51-EAAC-40EE-A528-AC0170912582",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 11.57,
+    "pixels": 328,
+    "bbox_px": [
+      969,
+      299,
+      998,
+      341
+    ]
+  },
+  {
+    "id": 19,
+    "egid": "210203127",
+    "gml_id": "ID_89D4FFCB-C10A-4A48-89C6-64EAD53BF03F",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 5.27,
+    "pixels": 299,
+    "bbox_px": [
+      0,
+      258,
+      19,
+      291
+    ]
+  },
+  {
+    "id": 59,
+    "egid": "210200089",
+    "gml_id": "ID_0A2E132A-17C9-4841-9881-62AE301401CB",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 2.77,
+    "pixels": 272,
+    "bbox_px": [
+      928,
+      443,
+      954,
+      462
+    ]
+  },
+  {
+    "id": 29,
+    "egid": "63135",
+    "gml_id": "ID_B099E0F7-06C3-4CFB-9508-4D09C74560EA",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 11.96,
+    "pixels": 193,
+    "bbox_px": [
+      0,
+      273,
+      7,
+      309
+    ]
+  },
+  {
+    "id": 80,
+    "egid": "210200106",
+    "gml_id": "ID_EE0C6FD8-0B92-437E-AB1F-7452EE8E482A",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 4.02,
+    "pixels": 129,
+    "bbox_px": [
+      80,
+      269,
+      111,
+      287
+    ]
+  },
+  {
+    "id": 23,
+    "egid": "191993973",
+    "gml_id": "ID_1851604B-5EFA-4DDC-A819-9CC0B2E01617",
+    "kind": "Gebaeude Einzelhaus",
+    "height_m": 4.72,
+    "pixels": 83,
+    "bbox_px": [
+      541,
+      454,
+      545,
+      477
+    ]
+  }
+]
