@@ -4,6 +4,7 @@ Scans out/<tile>/<projection>/ for renders and stylized/*.png, embeds the list
 in a self-contained HTML page (relative image paths, works from file://).
 Re-run after stylize.py to pick up new outputs.
 """
+
 from __future__ import annotations
 
 import json
@@ -119,21 +120,39 @@ def main():
     out = cfg["paths"]["out"]
     runs = []
     if (out / "runs.jsonl").exists():
-        runs = [json.loads(l) for l in (out / "runs.jsonl").read_text().splitlines() if l.strip()]
+        runs = [
+            json.loads(line)
+            for line in (out / "runs.jsonl").read_text().splitlines()
+            if line.strip()
+        ]
     data = {}
     for tile in sorted(p for p in out.iterdir() if p.is_dir()):
         for proj in sorted(p for p in tile.iterdir() if p.is_dir()):
             imgs = {}
-            for f in ["render_color", "render_annotated", "render_mask", "render_edges", "render_depth",
-                      "render_building_ids"]:
+            for f in [
+                "render_color",
+                "render_annotated",
+                "render_mask",
+                "render_edges",
+                "render_depth",
+                "render_building_ids",
+            ]:
                 if (proj / f"{f}.png").exists():
                     imgs[f] = f"{tile.name}/{proj.name}/{f}.png"
-            for f in sorted((proj / "stylized").glob("*_*.png")) if (proj / "stylized").exists() else []:
+            for f in (
+                sorted((proj / "stylized").glob("*_*.png")) if (proj / "stylized").exists() else []
+            ):
                 if not f.stem.startswith("input"):
 
                     imgs[f.stem] = f"{tile.name}/{proj.name}/stylized/{f.name}"
             if imgs:
-                r = [x for x in runs if x.get("tile") == tile.name and x.get("projection") == proj.name and x.get("ok")]
+                r = [
+                    x
+                    for x in runs
+                    if x.get("tile") == tile.name
+                    and x.get("projection") == proj.name
+                    and x.get("ok")
+                ]
                 data.setdefault(tile.name, {})[proj.name] = {"images": imgs, "runs": r}
     (out / "compare.html").write_text(PAGE.replace("__DATA__", json.dumps(data)))
     print("wrote", out / "compare.html", "–", {t: list(p) for t, p in data.items()})

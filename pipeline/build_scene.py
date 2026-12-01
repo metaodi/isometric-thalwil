@@ -13,11 +13,12 @@ materials, save data/work/<tile>/scene.blend.
 Blender works in a local frame: x = E - cx, y = N - cy, z = H (m a.s.l.).
 That is a pure translation of LV95, so nothing is reprojected.
 """
+
 from __future__ import annotations
 
 import argparse
-import json
 import glob
+import json
 import sys
 import time
 import zipfile
@@ -39,7 +40,7 @@ CLASSES = {  # id: (name, mask colour RGB 0-255)
     2: ("road", (120, 120, 120)),
     3: ("water", (40, 110, 230)),
     4: ("vegetation", (50, 170, 60)),
-    5: ("building", (230, 60, 60)),   # facades / walls
+    5: ("building", (230, 60, 60)),  # facades / walls
     6: ("roof", (250, 170, 30)),
 }
 
@@ -83,10 +84,12 @@ def parse_citygml(zip_paths, ext, cache: Path):
     import mapbox_earcut as earcut
     from lxml import etree
 
-    ns = {"bldg": "http://www.opengis.net/citygml/building/2.0",
-          "gml": "http://www.opengis.net/gml",
-          "gen": "http://www.opengis.net/citygml/generics/2.0"}
-    B = "{%s}" % ns["bldg"]
+    ns = {
+        "bldg": "http://www.opengis.net/citygml/building/2.0",
+        "gml": "http://www.opengis.net/gml",
+        "gen": "http://www.opengis.net/citygml/generics/2.0",
+    }
+    B = f"{{{ns['bldg']}}}"
     x0, y0, x1, y1 = ext
     verts, tris, cls, bid, meta = [], [], [], [], []
     nv = 0
@@ -135,14 +138,21 @@ def parse_citygml(zip_paths, ext, cache: Path):
                     this = len(meta)
                     mh = b.find(".//bldg:measuredHeight", ns)
                     egid = b.find(".//gen:*[@name='EGID']/gen:value", ns)
-                    meta.append((b.get("{%s}id" % ns["gml"]), kind,
-                                 float(mh.text) if mh is not None else np.nan,
-                                 egid.text.strip() if egid is not None and egid.text else ""))
+                    meta.append(
+                        (
+                            b.get(f"{{{ns['gml']}}}id"),
+                            kind,
+                            float(mh.text) if mh is not None else np.nan,
+                            egid.text.strip() if egid is not None and egid.text else "",
+                        )
+                    )
                     for surf_tag, c in (("RoofSurface", 0), ("WallSurface", 1)):
                         for s in b.iter(B + surf_tag):
-                            for poly in s.iter("{%s}Polygon" % ns["gml"]):
+                            for poly in s.iter(f"{{{ns['gml']}}}Polygon"):
                                 ext_el = poly.find("gml:exterior//gml:posList", ns)
-                                holes = [ring(h) for h in poly.findall("gml:interior//gml:posList", ns)]
+                                holes = [
+                                    ring(h) for h in poly.findall("gml:interior//gml:posList", ns)
+                                ]
                                 try:
                                     p, t = triangulate(ring(ext_el), holes)
                                 except Exception:
@@ -167,13 +177,17 @@ def parse_citygml(zip_paths, ext, cache: Path):
 # --------------------------------------------------------------------------- lidar
 def load_lidar_veg(raw, ext):
     import laspy
+
     xs, ys, zs, cs = [], [], [], []
     for f in sorted(glob.glob(str(raw / "lidar" / "*.copc.laz"))):
         with laspy.CopcReader.open(f) as r:
             b = laspy.copc.Bounds(mins=np.array(ext[:2]), maxs=np.array(ext[2:]))
             p = r.query(b)
         c = np.asarray(p.classification)
-        xs.append(np.asarray(p.x)); ys.append(np.asarray(p.y)); zs.append(np.asarray(p.z)); cs.append(c)
+        xs.append(np.asarray(p.x))
+        ys.append(np.asarray(p.y))
+        zs.append(np.asarray(p.z))
+        cs.append(c)
     return np.concatenate(xs), np.concatenate(ys), np.concatenate(zs), np.concatenate(cs)
 
 
@@ -213,15 +227,15 @@ def find_trees(x, y, z, dem, dem_res, ext, tcfg, ortho, ortho_res):
         oc = int((x_ - ext[0]) / ortho_res)
         orow = int((ext[3] - y_) / ortho_res)
         k = max(1, int(r_ * 0.6 / ortho_res))
-        patch = ortho[max(0, orow - k): orow + k, max(0, oc - k): oc + k].reshape(-1, 3)
+        patch = ortho[max(0, orow - k) : orow + k, max(0, oc - k) : oc + k].reshape(-1, 3)
         cols.append(np.median(patch, axis=0) / 255.0 if len(patch) else (0.2, 0.35, 0.15))
     return dict(x=tx, y=ty, z=tz, h=hts, r=radius, col=np.array(cols)), chm
 
 
 # --------------------------------------------------------------------------- roads
 def road_raster(work_root, raw, ext, res, shape, buffer_m):
-    from pyogrio.raw import read as ogr_read
     import shapely
+    from pyogrio.raw import read as ogr_read
     from rasterio import features
     from shapely.geometry import box
 
@@ -235,6 +249,7 @@ def road_raster(work_root, raw, ext, res, shape, buffer_m):
                 out.write_bytes(z.read(n))
     tr = rasterio.transform.from_origin(ext[0], ext[3], res, res)
     shapes = []
+
     def geoms(layer):
         _, _, wkb, _ = ogr_read(gdb, layer=layer, bbox=ext, read_geometry=True, columns=[])
         return [g for g in shapely.from_wkb(wkb) if g is not None]
@@ -269,16 +284,27 @@ def prepare(cfg, tile, work: Path):
     log("buildings ...")
     zips = sorted(glob.glob(str(raw / "buildings" / "*.citygml.zip")))
     verts, tris, bcls, bid, meta = parse_citygml(zips, ext, work / "buildings.npz")
-    log(f"  {len(meta)} buildings, {len(tris)} triangles, "
-        f"{sum(1 for m in meta if m[3])} with EGID")
+    log(
+        f"  {len(meta)} buildings, {len(tris)} triangles, "
+        f"{sum(1 for m in meta if m[3])} with EGID"
+    )
     bcent = np.zeros((len(meta), 3))
     np.add.at(bcent, bid, verts[tris[:, 0]])
     bcent /= np.maximum(np.bincount(bid, minlength=len(meta)), 1)[:, None]
-    write_json(work / "buildings.json", [
-        dict(id=i + 1, egid=m[3] or None, gml_id=m[0], kind=m[1],
-             height_m=None if m[2] != m[2] else round(float(m[2]), 2),
-             centroid_lv95=[round(float(c), 1) for c in bcent[i]])
-        for i, m in enumerate(meta)])
+    write_json(
+        work / "buildings.json",
+        [
+            dict(
+                id=i + 1,
+                egid=m[3] or None,
+                gml_id=m[0],
+                kind=m[1],
+                height_m=None if m[2] != m[2] else round(float(m[2]), 2),
+                centroid_lv95=[round(float(c), 1) for c in bcent[i]],
+            )
+            for i, m in enumerate(meta)
+        ],
+    )
 
     # class raster at DEM resolution
     shape = dem.shape
@@ -312,19 +338,39 @@ def prepare(cfg, tile, work: Path):
     water = (dem <= lake + 0.2) | ndimage.binary_closing(water_lidar, iterations=2)
     classes[water] = 3
     has_water = bool(water.any())
-    log(f"  class shares: " + ", ".join(f"{CLASSES[k][0]}={np.mean(classes == k):.1%}" for k in (1, 2, 3, 4)))
+    log(
+        "  class shares: "
+        + ", ".join(f"{CLASSES[k][0]}={np.mean(classes == k):.1%}" for k in (1, 2, 3, 4))
+    )
     lut = np.array([CLASSES[i][1] for i in range(len(CLASSES))], np.uint8)
     Image.fromarray(lut[classes]).save(work / "classes.png")
 
-    np.savez_compressed(work / "scene_data.npz", dem=dem, classes=classes,
-                        verts=verts, tris=tris, bcls=bcls, bid=bid,
-                        **({f"tree_{k}": v for k, v in trees.items()} if trees else {}))
-    info = dict(tile=tile.__dict__, ext=ext, core=tile.core, dem_res=dres, ortho_res=ores,
-                lake_level=lake, has_water=has_water, n_buildings=len(meta),
-                n_triangles=int(len(tris)), n_trees=int(len(trees["x"])) if trees else 0,
-                dem_min=float(dem.min()), dem_max=float(dem.max()),
-                building_kinds={k: int(sum(1 for m in meta if m[1] == k)) for k in {m[1] for m in meta}},
-                classes={k: v[0] for k, v in CLASSES.items()})
+    np.savez_compressed(
+        work / "scene_data.npz",
+        dem=dem,
+        classes=classes,
+        verts=verts,
+        tris=tris,
+        bcls=bcls,
+        bid=bid,
+        **({f"tree_{k}": v for k, v in trees.items()} if trees else {}),
+    )
+    info = dict(
+        tile=tile.__dict__,
+        ext=ext,
+        core=tile.core,
+        dem_res=dres,
+        ortho_res=ores,
+        lake_level=lake,
+        has_water=has_water,
+        n_buildings=len(meta),
+        n_triangles=int(len(tris)),
+        n_trees=int(len(trees["x"])) if trees else 0,
+        dem_min=float(dem.min()),
+        dem_max=float(dem.max()),
+        building_kinds={k: int(sum(1 for m in meta if m[1] == k)) for k in {m[1] for m in meta}},
+        classes={k: v[0] for k, v in CLASSES.items()},
+    )
     write_json(work / "scene_info.json", info)
     return info
 
@@ -332,12 +378,13 @@ def prepare(cfg, tile, work: Path):
 # --------------------------------------------------------------------------- overrides
 def hex_to_linear(h: str):
     h = h.lstrip("#")
-    c = np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], np.float32) / 255.0
+    c = np.array([int(h[i : i + 2], 16) for i in (0, 2, 4)], np.float32) / 255.0
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
 def load_overrides(cfg) -> dict:
     import yaml
+
     f = ROOT / cfg["scene"].get("overrides_file", "overrides.yaml")
     if not f.exists():
         return {}
@@ -441,7 +488,9 @@ def assemble_blend(cfg, tile, work: Path):
     tv = np.column_stack([gx.ravel(), gy.ravel(), dem.ravel()])
     idx = np.arange(rows * cols).reshape(rows, cols)
     # CCW (seen from above): (r+1,c) -> (r+1,c+1) -> (r,c+1) -> (r,c)
-    q = np.column_stack([idx[1:, :-1].ravel(), idx[1:, 1:].ravel(), idx[:-1, 1:].ravel(), idx[:-1, :-1].ravel()])
+    q = np.column_stack(
+        [idx[1:, :-1].ravel(), idx[1:, 1:].ravel(), idx[:-1, 1:].ravel(), idx[:-1, :-1].ravel()]
+    )
     log(f"terrain mesh {len(tv)} verts")
     ob, me = make_obj("terrain", tv, q)
     uv_from_xy(me, loop_coords(me))
@@ -483,7 +532,10 @@ def assemble_blend(cfg, tile, work: Path):
             roof_ov[i, 3] = float(o.get("roof_blend", 1.0))
         applied.append(b["egid"] or b["gml_id"])
     missing = set(ov) - {str(b["egid"]) for b in blist} - {b["gml_id"] for b in blist}
-    log(f"overrides: {len(applied)} applied" + (f", not in this tile: {sorted(missing)}" if missing else ""))
+    log(
+        f"overrides: {len(applied)} applied"
+        + (f", not in this tile: {sorted(missing)}" if missing else "")
+    )
     fc = np.column_stack([bcol[bid], np.ones(len(bid), np.float32)])
     attr = me.attributes.new("facade", "FLOAT_COLOR", "FACE")
     attr.data.foreach_set("color", fc.ravel())
@@ -499,6 +551,7 @@ def assemble_blend(cfg, tile, work: Path):
     # ---- trees: low-poly ellipsoid crowns + short trunks, merged into one mesh
     if "tree_x" in d.files and len(d["tree_x"]):
         import bmesh
+
         bm = bmesh.new()
         bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
         sv = np.array([v.co[:] for v in bm.verts])
@@ -508,7 +561,9 @@ def assemble_blend(cfg, tile, work: Path):
         n = 0
         tg = sc["trees"].get("green_blend", 0.55)
         green = np.array(sc["trees"].get("green", [0.33, 0.47, 0.22]))
-        for x_, y_, z_, h_, r_, c_ in zip(d["tree_x"], d["tree_y"], d["tree_z"], d["tree_h"], d["tree_r"], d["tree_col"]):
+        for x_, y_, z_, h_, r_, c_ in zip(
+            d["tree_x"], d["tree_y"], d["tree_z"], d["tree_h"], d["tree_r"], d["tree_col"]
+        ):
             rz = min(r_ * 1.15, h_ * 0.45)
             ctr = np.array([x_ - cx, y_ - cy, z_ + h_ - rz])
             v = sv * np.array([r_, r_, rz]) + ctr
@@ -526,7 +581,9 @@ def assemble_blend(cfg, tile, work: Path):
         attr = me.attributes.new("crown", "FLOAT_COLOR", "FACE")
         # ortho colours are sRGB; convert to linear for the shader
         cc = np.vstack(allc).astype(np.float32)
-        cc[:, :3] = np.where(cc[:, :3] <= 0.04045, cc[:, :3] / 12.92, ((cc[:, :3] + 0.055) / 1.055) ** 2.4)
+        cc[:, :3] = np.where(
+            cc[:, :3] <= 0.04045, cc[:, :3] / 12.92, ((cc[:, :3] + 0.055) / 1.055) ** 2.4
+        )
         attr.data.foreach_set("color", cc.ravel())
         me.shade_smooth()
 
@@ -534,8 +591,11 @@ def assemble_blend(cfg, tile, work: Path):
     info = __import__("json").loads((work / "scene_info.json").read_text())
     if info["has_water"]:
         hw, hh = W / 2, H / 2  # extent only; land (> lake level) hides it elsewhere
-        ob, me = make_obj("lake", np.array([[-hw, -hh, lake], [hw, -hh, lake], [hw, hh, lake], [-hw, hh, lake]]),
-                          [[0, 1, 2, 3]])
+        ob, me = make_obj(
+            "lake",
+            np.array([[-hw, -hh, lake], [hw, -hh, lake], [hw, hh, lake], [-hw, hh, lake]]),
+            [[0, 1, 2, 3]],
+        )
         m = bpy.data.materials.new("water")
         m.use_nodes = True
         b = m.node_tree.nodes["Principled BSDF"]
@@ -553,7 +613,9 @@ def assemble_blend(cfg, tile, work: Path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config")
-    ap.add_argument("--center", nargs=2, type=float, metavar=("E", "N"), help="override tile centre (LV95)")
+    ap.add_argument(
+        "--center", nargs=2, type=float, metavar=("E", "N"), help="override tile centre (LV95)"
+    )
     ap.add_argument("--size", type=float, help="override tile size in m (core, without buffer)")
     ap.add_argument("--name", help="override tile name")
     ap.add_argument("--skip-prepare", action="store_true")

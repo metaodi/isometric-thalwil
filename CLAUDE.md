@@ -8,8 +8,12 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
 
 ## Setup and commands
 
-- Python 3.13 venv at `.venv` (uv). Blender is the PyPI `bpy` wheel inside the venv. Never
-  install Blender or other packages system-wide without asking.
+- uv project (`pyproject.toml`, `uv.lock`, Python 3.13); `uv sync` builds `.venv`. Blender
+  is the PyPI `bpy` wheel inside the venv. Add dependencies with `uv add`, never `pip
+  install`. Never install Blender or other packages system-wide without asking.
+- Runs locally on Windows (PowerShell); the project started in the Claude Code cloud
+  environment. Pipeline code is plain scripts in `pipeline/`; the uv project is not packaged
+  (`package = false`), so don't add a `src/` layout or entry points without asking.
 - Run everything from the repo root with the venv active:
   - `python pipeline/fetch.py [--center E N]`
   - `python pipeline/build_scene.py [--center E N --name TILE] [--skip-prepare]`
@@ -20,6 +24,9 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
   - Stadt Zürich mesh: `python pipeline/mesh_index.py index|fetch --center E N`, then
     `python pipeline/build_mesh_scene.py --center E N --name TILE` (instead of build_scene.py)
 - After editing `overrides.yaml`: run `build_scene.py --skip-prepare`, then `render.py`.
+- Before committing code: `uv run black .`, `uv run ruff check --fix .`, `uv run pytest`
+  (same as CI). New pure helpers get a test in `tests/`; tests must not need data, network,
+  keys or `bpy` (CI doesn't install it), so keep `import bpy` inside functions.
 
 ## Conventions
 
@@ -43,10 +50,12 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
 - Image-model calls cost money. Before any run beyond what the user asked for, say how
   many calls it is and ask. Use `--dry-run` to check model resolution first.
 - Every call must be logged to `out/runs.jsonl` (prompt, model, seed, usage, latency).
+- Locally, keys live in `.env` (copy of `.env.dist`, git-ignored; never read it out or
+  commit it). The scripts don't load it themselves: run paid calls with
+  `uv run --env-file .env python pipeline/stylize.py …`.
 - In the cloud environment, keys are network secrets injected by the proxy. Run with
   placeholder env vars: `OPENAI_API_KEY=proxy-injected GEMINI_API_KEY=proxy-injected …`.
-  The Gemini key must be sent as `x-goog-api-key` (native endpoint), not Bearer.
-  Locally, set the real keys in the environment (e.g. `.env`, git-ignored).
+- The Gemini key must be sent as `x-goog-api-key` (native endpoint), not Bearer.
 
 ## Known quirks (don't rediscover)
 

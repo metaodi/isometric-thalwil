@@ -14,11 +14,11 @@ Compares each drawing in out/<tile>/<projection>/stylized/ with its render:
 * colour: per building (ID mask), the hue difference between render and drawing.
 Writes stylized/checks.json and prints a table. Thresholds are in config.yaml (checks).
 """
+
 from __future__ import annotations
 
 import argparse
 import colorsys
-import json
 import sys
 from pathlib import Path
 
@@ -35,7 +35,9 @@ def gray(rgb):
 
 
 def edge_mag(img: np.ndarray, blur=1.0) -> np.ndarray:
-    g = np.asarray(Image.fromarray(img.astype(np.uint8)).filter(ImageFilter.GaussianBlur(blur)), float)
+    g = np.asarray(
+        Image.fromarray(img.astype(np.uint8)).filter(ImageFilter.GaussianBlur(blur)), float
+    )
     return np.hypot(ndimage.sobel(g, 0), ndimage.sobel(g, 1))
 
 
@@ -51,6 +53,7 @@ def phase_shift(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
     def sub(cm, cp, c0):
         d = cm - 2 * c0 + cp
         return 0.0 if d == 0 else 0.5 * (cm - cp) / d
+
     h, w = c.shape
     dy = y + sub(c[(y - 1) % h, x], c[(y + 1) % h, x], c[y, x])
     dx = x + sub(c[y, (x - 1) % w], c[y, (x + 1) % w], c[y, x])
@@ -62,7 +65,9 @@ def phase_shift(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--tile", required=True)
     ap.add_argument("--projection", default="dimetric")
     ap.add_argument("--glob", default="*teacher*.png")
@@ -82,9 +87,17 @@ def main():
     # render edges: depth discontinuities (geometry) + class/building boundaries
     dz = np.hypot(ndimage.sobel(depth, 0), ndimage.sobel(depth, 1))
     depth_edges = (dz > np.percentile(dz[inner], 92)) & inner
-    cls_edges = ((ids != np.roll(ids, 1, 0)) | (ids != np.roll(ids, 1, 1)) |
-                 (bids != np.roll(bids, 1, 0)) | (bids != np.roll(bids, 1, 1))) & inner
-    any_render_edge = depth_edges | cls_edges | (edge_mag(gray(render)) > np.percentile(edge_mag(gray(render))[inner], 85))
+    cls_edges = (
+        (ids != np.roll(ids, 1, 0))
+        | (ids != np.roll(ids, 1, 1))
+        | (bids != np.roll(bids, 1, 0))
+        | (bids != np.roll(bids, 1, 1))
+    ) & inner
+    any_render_edge = (
+        depth_edges
+        | cls_edges
+        | (edge_mag(gray(render)) > np.percentile(edge_mag(gray(render))[inner], 85))
+    )
     dist_any = ndimage.distance_transform_edt(~any_render_edge)
     r_edge = edge_mag(gray(render))
 
@@ -99,8 +112,12 @@ def main():
         dy, dx = phase_shift(r_edge * inner, o_edge * inner)
         h, w = inner.shape
         q = {}
-        for name, (ys, xs) in {"tl": (slice(0, h // 2), slice(0, w // 2)), "tr": (slice(0, h // 2), slice(w // 2, w)),
-                               "bl": (slice(h // 2, h), slice(0, w // 2)), "br": (slice(h // 2, h), slice(w // 2, w))}.items():
+        for name, (ys, xs) in {
+            "tl": (slice(0, h // 2), slice(0, w // 2)),
+            "tr": (slice(0, h // 2), slice(w // 2, w)),
+            "bl": (slice(h // 2, h), slice(0, w // 2)),
+            "br": (slice(h // 2, h), slice(w // 2, w)),
+        }.items():
             q[name] = phase_shift((r_edge * inner)[ys, xs], (o_edge * inner)[ys, xs])
         zoom_x = ((q["tr"][1] + q["br"][1]) - (q["tl"][1] + q["bl"][1])) / 2 / (w / 2)
         zoom_y = ((q["bl"][0] + q["br"][0]) - (q["tl"][0] + q["tr"][0])) / 2 / (h / 2)
@@ -112,7 +129,9 @@ def main():
         # water colour outside water class
         hsv = np.asarray(Image.fromarray(out).convert("HSV")).astype(float)
         bluish = (hsv[..., 0] > 135) & (hsv[..., 0] < 180) & (hsv[..., 1] > 90) & (hsv[..., 2] > 60)
-        water_out = float((bluish & inner & (ids != 3)).mean() / max((inner & (ids != 3)).mean(), 1e-9))
+        water_out = float(
+            (bluish & inner & (ids != 3)).mean() / max((inner & (ids != 3)).mean(), 1e-9)
+        )
         # flat share (3x3 neighbourhood range small)
         g = gray(out)
         rng = ndimage.maximum_filter(g, 3) - ndimage.minimum_filter(g, 3)
@@ -132,14 +151,23 @@ def main():
             dh = abs(ha - hb)
             hue_d.append(min(dh, 1 - dh) * 360)
         hue_med = float(np.median(hue_d)) if hue_d else None
-        hue_bad = float(np.mean(np.array(hue_d) > th.get("max_building_hue_deg", 40))) if hue_d else None
+        hue_bad = (
+            float(np.mean(np.array(hue_d) > th.get("max_building_hue_deg", 40))) if hue_d else None
+        )
 
-        res = dict(output=f.name, shift_px=round(float(np.hypot(dx, dy)), 2), dx=round(dx, 2), dy=round(dy, 2),
-                   zoom_pct=round(100 * max(abs(zoom_x), abs(zoom_y)), 3),
-                   depth_edge_recall=round(recall, 3), invented_edges=round(invented, 3),
-                   water_colour_outside_water=round(water_out, 4), flat_share=round(flat, 3),
-                   building_hue_median_deg=None if hue_med is None else round(hue_med, 1),
-                   buildings_hue_off_share=None if hue_bad is None else round(hue_bad, 3))
+        res = dict(
+            output=f.name,
+            shift_px=round(float(np.hypot(dx, dy)), 2),
+            dx=round(dx, 2),
+            dy=round(dy, 2),
+            zoom_pct=round(100 * max(abs(zoom_x), abs(zoom_y)), 3),
+            depth_edge_recall=round(recall, 3),
+            invented_edges=round(invented, 3),
+            water_colour_outside_water=round(water_out, 4),
+            flat_share=round(flat, 3),
+            building_hue_median_deg=None if hue_med is None else round(hue_med, 1),
+            buildings_hue_off_share=None if hue_bad is None else round(hue_bad, 3),
+        )
         fails = []
         if res["shift_px"] > th.get("max_shift_px", 1.0):
             fails.append("position")
@@ -163,10 +191,12 @@ def main():
     hdr = f"{'output':26s} {'shift':>6s} {'zoom%':>6s} {'recall':>7s} {'invent':>7s} {'water':>7s} {'flat':>6s} {'hue°':>6s}  result"
     print(hdr)
     for r in rows:
-        print(f"{r['output']:26s} {r['shift_px']:6.2f} {r['zoom_pct']:6.3f} {r['depth_edge_recall']:7.3f} "
-              f"{r['invented_edges']:7.3f} {r['water_colour_outside_water']:7.4f} {r['flat_share']:6.3f} "
-              f"{(r['building_hue_median_deg'] if r['building_hue_median_deg'] is not None else float('nan')):6.1f}  "
-              f"{'(reference: the render itself)' if r.get('reference') else 'OK' if r['accepted'] else 'REJECT: ' + ', '.join(r['fails'])}")
+        print(
+            f"{r['output']:26s} {r['shift_px']:6.2f} {r['zoom_pct']:6.3f} {r['depth_edge_recall']:7.3f} "
+            f"{r['invented_edges']:7.3f} {r['water_colour_outside_water']:7.4f} {r['flat_share']:6.3f} "
+            f"{(r['building_hue_median_deg'] if r['building_hue_median_deg'] is not None else float('nan')):6.1f}  "
+            f"{'(reference: the render itself)' if r.get('reference') else 'OK' if r['accepted'] else 'REJECT: ' + ', '.join(r['fails'])}"
+        )
 
 
 if __name__ == "__main__":

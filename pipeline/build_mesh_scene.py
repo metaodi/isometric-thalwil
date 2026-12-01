@@ -16,11 +16,10 @@ visible geometry is the photogrammetric mesh instead of LOD2 + orthophoto drape.
 
     python pipeline/build_mesh_scene.py --center 2682662 1244681 --name zh_wollishofen
 """
+
 from __future__ import annotations
 
 import argparse
-import glob
-import io
 import json
 import struct
 import sys
@@ -35,7 +34,14 @@ sys.path.insert(0, str(Path(__file__).parent))
 from build_scene import CLASSES, log, prepare  # noqa: E402
 from common import load_config, tile_from_config, write_json  # noqa: E402
 
-GL_TYPES = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+GL_TYPES = {
+    5120: np.int8,
+    5121: np.uint8,
+    5122: np.int16,
+    5123: np.uint16,
+    5125: np.uint32,
+    5126: np.float32,
+}
 NCOMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
 
@@ -45,11 +51,11 @@ def parse_b3dm(path: Path):
     magic, _, _, ftj, ftb, btj, btb = struct.unpack("<4sIIIIII", b[:28])
     if magic != b"b3dm":
         raise ValueError(f"{path}: not b3dm")
-    ft = json.loads(b[28:28 + ftj]) if ftj else {}
+    ft = json.loads(b[28 : 28 + ftj]) if ftj else {}
     rtc = np.array(ft.get("RTC_CENTER", [0, 0, 0]), float)
-    glb = b[28 + ftj + ftb + btj + btb:]
+    glb = b[28 + ftj + ftb + btj + btb :]
     clen, _ = struct.unpack("<II", glb[12:20])
-    g = json.loads(glb[20:20 + clen])
+    g = json.loads(glb[20 : 20 + clen])
     bin_off = 20 + clen + 8
     binary = glb[bin_off:]
 
@@ -71,6 +77,7 @@ def parse_b3dm(path: Path):
             mats[i] = w
             for c in nd.get("children", []):
                 walk(c, w)
+
         roots = g["scenes"][g.get("scene", 0)]["nodes"]
         for r in roots:
             walk(r, np.eye(4))
@@ -92,7 +99,7 @@ def parse_b3dm(path: Path):
             tex = mat["pbrMetallicRoughness"]["baseColorTexture"]["index"]
             img = g["images"][g["textures"][tex]["source"]]
             bv = g["bufferViews"][img["bufferView"]]
-            jpeg = binary[bv.get("byteOffset", 0): bv.get("byteOffset", 0) + bv["byteLength"]]
+            jpeg = binary[bv.get("byteOffset", 0) : bv.get("byteOffset", 0) + bv["byteLength"]]
             yield ecef, uv, idx, jpeg
 
 
@@ -110,7 +117,9 @@ def building_raster(verts, tris, bid, ext, res):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--config")
     ap.add_argument("--center", nargs=2, type=float, metavar=("E", "N"))
     ap.add_argument("--size", type=float, help="override tile size in m (core, without buffer)")
@@ -141,9 +150,15 @@ def main():
     # ---- mesh tiles
     index = json.loads((cfg["paths"]["raw"] / "mesh" / "index.json").read_text())
     x0, y0, x1, y1 = ext
-    sel = [t for t in index["tiles"] if t["level"] == mcfg["level"]
-           and t["bbox_lv95"][0] < x1 and t["bbox_lv95"][2] > x0
-           and t["bbox_lv95"][1] < y1 and t["bbox_lv95"][3] > y0]
+    sel = [
+        t
+        for t in index["tiles"]
+        if t["level"] == mcfg["level"]
+        and t["bbox_lv95"][0] < x1
+        and t["bbox_lv95"][2] > x0
+        and t["bbox_lv95"][1] < y1
+        and t["bbox_lv95"][3] > y0
+    ]
     to_lv95 = Transformer.from_crs(4978, 4979, always_xy=True)
     to_ch = Transformer.from_crs(4326, 2056, always_xy=True)
     tdir = cfg["paths"]["raw"] / "mesh" / "tiles"
@@ -208,10 +223,14 @@ def main():
     fcls = np.where(~is_bld & (above > vmin), 4, fcls)
     fcls = np.where(is_bld, np.where(nz > 0.5, 6, 5), fcls)
     fbid = np.where(is_bld, fbid, 0)
-    log("face classes: " + ", ".join(f"{CLASSES[k][0]}={np.mean(fcls == k):.1%}" for k in range(1, 7)))
+    log(
+        "face classes: "
+        + ", ".join(f"{CLASSES[k][0]}={np.mean(fcls == k):.1%}" for k in range(1, 7))
+    )
 
     # ---- Blender scene
     import bpy
+
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     Vl = V.copy()
@@ -255,8 +274,13 @@ def main():
     me.update()
 
     info = json.loads((work / "scene_info.json").read_text())
-    info.update(source="mesh", mesh_tiles=len(sel), mesh_triangles=int(len(F)),
-                height_offset_m=offset, mesh_level=mcfg["level"])
+    info.update(
+        source="mesh",
+        mesh_tiles=len(sel),
+        mesh_triangles=int(len(F)),
+        height_offset_m=offset,
+        mesh_level=mcfg["level"],
+    )
     write_json(work / "scene_info.json", info)
     scene["tile"] = json.dumps(info)
     bpy.ops.wm.save_as_mainfile(filepath=str((work / "scene.blend").resolve()), compress=True)

@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      # bpy (Blender, several hundred MB) is only imported inside the render/scene
+      # functions, so linting and tests run without it.
+      - name: Install dependencies
+        run: uv sync --locked --no-install-package bpy
+
+      - name: Format (black)
+        run: uv run --no-sync black --check --diff .
+
+      - name: Lint (ruff)
+        run: uv run --no-sync ruff check --output-format=github .
+
+      - name: Tests (pytest)
+        run: uv run --no-sync pytest

@@ -11,6 +11,7 @@ For each projection in config.render.projections writes to out/<tile>/<projectio
   render_annotated.png colour render with the core tile outline (buffer outside)
   camera.json        camera parameters (LV95) for reprojection / tiling later
 """
+
 from __future__ import annotations
 
 import argparse
@@ -60,6 +61,7 @@ def choose_azimuth(downslope: float, axis: float) -> float:
 
 def setup_camera(bpy, scene, target, az, el, ortho_scale, res):
     from mathutils import Vector
+
     a, e = math.radians(az), math.radians(el)
     d = Vector((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)))
     cam_data = bpy.data.cameras.get("isocam") or bpy.data.cameras.new("isocam")
@@ -81,7 +83,12 @@ def setup_camera(bpy, scene, target, az, el, ortho_scale, res):
 
 def setup_light(bpy, scene, sun_cfg, world_strength, cam_az):
     from mathutils import Vector
-    az = sun_cfg["azimuth_deg"] if "azimuth_deg" in sun_cfg else cam_az + sun_cfg["relative_azimuth_deg"]
+
+    az = (
+        sun_cfg["azimuth_deg"]
+        if "azimuth_deg" in sun_cfg
+        else cam_az + sun_cfg["relative_azimuth_deg"]
+    )
     a, e = math.radians(az), math.radians(sun_cfg["elevation_deg"])
     to_sun = Vector((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e)))
     ld = bpy.data.lights.new("sun", "SUN")
@@ -101,7 +108,6 @@ def setup_light(bpy, scene, sun_cfg, world_strength, cam_az):
 
 def override_materials(bpy, mode, class_png):
     """Swap every material for a flat emission: class colour, view depth or normal."""
-    cache = {}
 
     def emission(name, rgb=None, image=None, special=None):
         m = bpy.data.materials.get(name)
@@ -161,8 +167,11 @@ def override_materials(bpy, mode, class_png):
             elif mode == "normal":
                 m = emission("data_normal", special="normal")
             elif mode == "bid":
-                m = (emission("data_bid", special="bid") if "bid_color" in ob.data.attributes
-                     else emission("data_none", rgb=(0.0, 0.0, 0.0)))
+                m = (
+                    emission("data_bid", special="bid")
+                    if "bid_color" in ob.data.attributes
+                    else emission("data_none", rgb=(0.0, 0.0, 0.0))
+                )
             elif cls == "mesh":  # textured mesh: per-face classes from build_mesh_scene.py
                 m = emission("mask_mesh", special="class_attr")
             elif cls == "terrain":
@@ -174,6 +183,7 @@ def override_materials(bpy, mode, class_png):
 
 def read_exr(path):
     import OpenEXR
+
     with OpenEXR.File(str(path), separate_channels=True) as f:
         ch = f.channels()
         return {k: np.asarray(v.pixels) for k, v in ch.items()}
@@ -239,7 +249,11 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
     # ---------------- data passes: flat emission renders, 1 sample, no AA.
     # (bpy 5.x does not write Z/Normal passes to multilayer EXR in background
     # mode, so depth and normals are rendered as emission shaders instead.)
-    saved = {ob.name: [s.material for s in ob.material_slots] for ob in bpy.data.objects if ob.type == "MESH"}
+    saved = {
+        ob.name: [s.material for s in ob.material_slots]
+        for ob in bpy.data.objects
+        if ob.type == "MESH"
+    }
     scene.cycles.samples = 1
     scene.cycles.use_denoising = False
     scene.cycles.filter_width = 0.01
@@ -317,9 +331,17 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
     for k in np.unique(bids[bids > 0]):
         rr, cc = np.nonzero(bids == k)
         b = blist.get(int(k), {})
-        vis.append(dict(id=int(k), egid=b.get("egid"), gml_id=b.get("gml_id"), kind=b.get("kind"),
-                        height_m=b.get("height_m"), pixels=int(len(rr)),
-                        bbox_px=[int(cc.min()), int(rr.min()), int(cc.max()) + 1, int(rr.max()) + 1]))
+        vis.append(
+            dict(
+                id=int(k),
+                egid=b.get("egid"),
+                gml_id=b.get("gml_id"),
+                kind=b.get("kind"),
+                height_m=b.get("height_m"),
+                pixels=int(len(rr)),
+                bbox_px=[int(cc.min()), int(rr.min()), int(cc.max()) + 1, int(rr.max()) + 1],
+            )
+        )
     write_json(out_dir / "buildings.json", sorted(vis, key=lambda v: -v["pixels"]))
     log(f"  {len(vis)} buildings visible in frame")
 
@@ -329,6 +351,7 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
     # ---------------- annotate core outline (projected along terrain)
     from bpy_extras.object_utils import world_to_camera_view
     from mathutils import Vector
+
     d = np.load(work / "scene_data.npz")
     dem, dres = d["dem"], info["dem_res"]
     ext, core = tile.ext, tile.core
@@ -340,7 +363,9 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
 
     pts = []
     x0, y0, x1, y1 = core
-    for (ax, ay), (bx, by) in zip([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], [(x1, y0), (x1, y1), (x0, y1), (x0, y0)]):
+    for (ax, ay), (bx, by) in zip(
+        [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], [(x1, y0), (x1, y1), (x0, y1), (x0, y0)]
+    ):
         for t in np.linspace(0, 1, 60):
             x, y = ax + (bx - ax) * t, ay + (by - ay) * t
             p = world_to_camera_view(scene, cam, Vector((x - tile.cx, y - tile.cy, z_at(x, y))))
@@ -362,7 +387,9 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
         occl[CLASSES[k][0]] = None if tot == 0 else round(1 - vis / tot, 3)
     gnd = np.isin(g_ids, (1, 2, 3, 4)) & core_mask
     if hidden:
-        occl["all_ground"] = round(1.0 - float((np.isin(ids, (1, 2, 3, 4)) & gnd).sum()) / max(int(gnd.sum()), 1), 3)
+        occl["all_ground"] = round(
+            1.0 - float((np.isin(ids, (1, 2, 3, 4)) & gnd).sum()) / max(int(gnd.sum()), 1), 3
+        )
     log(f"  hidden ground share in core (by buildings/trees): {occl}")
 
     im = Image.open(out_dir / "render_color.png").convert("RGBA")
@@ -373,16 +400,27 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
     bg.convert("RGB").save(out_dir / "render_annotated.png")
 
     m = cam.matrix_world
-    write_json(out_dir / "camera.json", dict(
-        projection=name, elevation_deg=elevation, azimuth_deg=azimuth,
-        ortho_scale_m=ortho_scale, resolution=res, metres_per_pixel=px_m,
-        target_lv95=[target[0] + tile.cx, target[1] + tile.cy, target[2]],
-        location_lv95=[m[0][3] + tile.cx, m[1][3] + tile.cy, m[2][3]],
-        matrix_world_local=[list(r) for r in m], local_origin_lv95=[tile.cx, tile.cy, 0.0],
-        depth_range_m=[near, far], render_seconds_colour=t_color,
-        core_outline_px=[list(map(float, p)) for p in pts[::15]],
-        occluded_ground_share_core=occl))
+    write_json(
+        out_dir / "camera.json",
+        dict(
+            projection=name,
+            elevation_deg=elevation,
+            azimuth_deg=azimuth,
+            ortho_scale_m=ortho_scale,
+            resolution=res,
+            metres_per_pixel=px_m,
+            target_lv95=[target[0] + tile.cx, target[1] + tile.cy, target[2]],
+            location_lv95=[m[0][3] + tile.cx, m[1][3] + tile.cy, m[2][3]],
+            matrix_world_local=[list(r) for r in m],
+            local_origin_lv95=[tile.cx, tile.cy, 0.0],
+            depth_range_m=[near, far],
+            render_seconds_colour=t_color,
+            core_outline_px=[list(map(float, p)) for p in pts[::15]],
+            occluded_ground_share_core=occl,
+        ),
+    )
     import shutil
+
     shutil.rmtree(tmpdir, ignore_errors=True)
 
 
@@ -393,8 +431,12 @@ def main():
     ap.add_argument("--size", type=float, help="override tile size in m (core, without buffer)")
     ap.add_argument("--name")
     ap.add_argument("--only", nargs="*", help="subset of projections")
-    ap.add_argument("--azimuth", type=float, help="camera azimuth in deg (overrides render.azimuth_deg)")
-    ap.add_argument("--mpp", type=float, help="metres per pixel (overrides render.metres_per_pixel)")
+    ap.add_argument(
+        "--azimuth", type=float, help="camera azimuth in deg (overrides render.azimuth_deg)"
+    )
+    ap.add_argument(
+        "--mpp", type=float, help="metres per pixel (overrides render.metres_per_pixel)"
+    )
     args = ap.parse_args()
     cfg = load_config(args.config)
     if args.center:
@@ -413,6 +455,7 @@ def main():
     info = json.loads((work / "scene_info.json").read_text())
 
     import bpy
+
     bpy.ops.wm.open_mainfile(filepath=str((work / "scene.blend").resolve()))
     scene = bpy.context.scene
     rc = cfg["render"]
@@ -429,8 +472,10 @@ def main():
         az = choose_azimuth(downslope, 0.0)
     else:
         az = float(rc["azimuth_deg"])
-    log(f"terrain falls towards {downslope:.0f}°, building grid at {axis:.1f}° (mod 90) "
-        f"-> camera azimuth {az}° (looking {(az + 180) % 360:.0f}°)")
+    log(
+        f"terrain falls towards {downslope:.0f}°, building grid at {axis:.1f}° (mod 90) "
+        f"-> camera azimuth {az}° (looking {(az + 180) % 360:.0f}°)"
+    )
     setup_light(bpy, scene, rc["sun"], rc.get("world_strength", 0.5), az)
     target = (0.0, 0.0, float(np.median(core_dem)))
 
@@ -438,12 +483,31 @@ def main():
         if args.only and pname not in args.only:
             continue
         log(f"projection {pname}: elevation {p['elevation_deg']}°")
-        render_projection(bpy, cfg, tile, work, cfg["paths"]["out"] / tname / pname,
-                          pname, p["elevation_deg"], az, target, info)
-    write_json(cfg["paths"]["out"] / tname / "mask_legend.json",
-               {str(k): {"name": v[0], "rgb": v[1]} for k, v in CLASSES.items()})
-    write_json(cfg["paths"]["out"] / tname / "scene_info.json",
-               {**info, "downslope_azimuth_deg": downslope, "building_axis_deg": axis, "camera_azimuth_deg": az})
+        render_projection(
+            bpy,
+            cfg,
+            tile,
+            work,
+            cfg["paths"]["out"] / tname / pname,
+            pname,
+            p["elevation_deg"],
+            az,
+            target,
+            info,
+        )
+    write_json(
+        cfg["paths"]["out"] / tname / "mask_legend.json",
+        {str(k): {"name": v[0], "rgb": v[1]} for k, v in CLASSES.items()},
+    )
+    write_json(
+        cfg["paths"]["out"] / tname / "scene_info.json",
+        {
+            **info,
+            "downslope_azimuth_deg": downslope,
+            "building_axis_deg": axis,
+            "camera_azimuth_deg": az,
+        },
+    )
 
 
 if __name__ == "__main__":

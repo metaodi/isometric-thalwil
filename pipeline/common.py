@@ -1,4 +1,5 @@
 """Shared helpers: config loading and tile geometry (LV95)."""
+
 from __future__ import annotations
 
 import json

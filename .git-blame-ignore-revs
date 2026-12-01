@@ -1,0 +1,5 @@
+# Pure formatting commits, skipped by `git blame` (GitHub does this automatically;
+# locally: git config blame.ignoreRevsFile .git-blame-ignore-revs)
+
+# Format pipeline with black (line length 100)
+3ce9d4b693d9641c9870df9a3aae5a0f700a8b2e

@@ -1,0 +1,57 @@
+[project]
+name = "isometric-zurich"
+version = "0.1.0"
+description = "Isometric maps of Swiss places (Zürich, Thalwil) from open 3D data"
+readme = "README.md"
+authors = [
+    { name = "Stefan Oderbolz", email = "oderbolz@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "bpy>=5.3.0",
+    "laspy[lazrs]>=2.7.0",
+    "lxml>=6.2.1",
+    "mapbox-earcut>=2.1.0",
+    "numpy>=2.5.5",
+    "openexr>=3.5.5",
+    "pillow>=13.0.0",
+    "pyogrio>=0.13.0",
+    "pyproj>=3.8.0",
+    "pyyaml>=6.0.4",
+    "rasterio>=1.5.2",
+    "requests>=2.34.2",
+    "scipy>=1.18.1",
+    "shapely>=2.2.0",
+    "trimesh>=5.2.2",
+]
+
+[tool.uv]
+# Script pipeline in pipeline/, not an installable package.
+package = false
+
+[dependency-groups]
+dev = [
+    "black>=26.10.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.black]
+line-length = 100
+target-version = ["py313"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+# pipeline/ modules import each other as top-level modules (first-party for isort)
+src = ["pipeline"]
+
+[tool.ruff.lint]
+# pyflakes, pycodestyle, isort, bugbear, pyupgrade; line length is black's job
+select = ["F", "E", "W", "I", "B", "UP"]
+# B905: zip(strict=) is not enforced; several zips pair Blender slots on purpose
+ignore = ["E501", "B905"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["pipeline"]
