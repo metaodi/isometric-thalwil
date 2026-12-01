@@ -117,7 +117,21 @@ python pipeline/frames.py --area wollishofen --azimuth 36          # all frames 
 Output: `out/<area>/dimetric_az<AAA>/frames/<id>/` with colour, mask, mask ids, depth,
 `render_depth_cm.png` (depth in 5 cm steps from the shared camera plane), edges, global
 building ids and `frame.json` (camera, chunks, SHA-256 per image). Existing frames are
-skipped; rendering is deterministic, so a re-render gives the same bytes.
+skipped; rendering is deterministic, so a re-render gives the same bytes. Long runs can be
+split: `--limit 20` renders the next 20 missing frames.
+
+Stitch the frames of a direction into one map, a tile pyramid and a viewer:
+
+```bash
+python pipeline/stitch.py --area wollishofen --azimuth 36   # ~1.5 min
+python -m http.server 8765 --directory out                 # then open /wollishofen/viewer.html
+```
+
+Output: `out/<area>/dimetric_az<AAA>/mosaic/` (colour, mask, class ids, building ids, edges,
+depth_cm, `buildings.json`, `preview.jpg`), `tiles/{colour,mask}/{z}/{x}/{y}.webp` (XYZ for
+Leaflet `CRS.Simple`, aligned to the global lattice, `render.tiles`) and
+`out/<area>/viewer.html` with a switch for every stitched direction. Each pixel comes from
+the frame whose centre is nearest.
 
 To render another tile, pass a centre: `--center E N --name <tile>` (LV95). This works for
 `build_scene.py` and `render.py`. Example (the shore variant below):
@@ -363,6 +377,8 @@ pipeline/area.py      map area: quarter boundary − lake + edge band + lake str
 pipeline/chunks.py    area → 500 m scene chunks, global building IDs, one mesh scene per chunk
 pipeline/lattice.py   global pixel lattice per direction (projection, frame windows)
 pipeline/frames.py    frames of an area: list, load the needed chunks, render all passes
+pipeline/stitch.py    frames → mosaic per pass, XYZ tile pyramid, viewer.html
+pipeline/viewer.html  Leaflet viewer template (filled in by stitch.py)
 pipeline/fetch.py     STAC lookup + download
 pipeline/build_scene.py  data prep + Blender scene
 pipeline/render.py    orthographic renders + depth/edges/mask + occlusion stats

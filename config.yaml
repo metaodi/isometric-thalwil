@@ -156,6 +156,12 @@ render:
     stride_px: 768
     building_margin_m: 80      # above the DEM maximum, for frame/chunk selection
     camera_distance_m: 3000    # cameras sit on one plane, this far from it
+  # Stitched maps (pipeline/stitch.py): XYZ tile pyramid per direction, aligned to the
+  # global lattice, so tiles of the pilot stay valid for the whole city.
+  tiles:
+    size_px: 512
+    native_zoom: 7             # zoom of the lattice pixels; 2^7 * 512 px covers the city
+    webp_quality: 90           # colour tiles; mask tiles are lossless
 
 stylize:
   samples_per_model: 3
