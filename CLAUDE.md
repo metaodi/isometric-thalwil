@@ -1,7 +1,8 @@
 # CLAUDE.md
 
 Isometric pixel-art map of Thalwil (ZH) from swisstopo open data. Read `README.md` for
-how the pipeline works and what was learned so far. Read `ROADMAP.md` for what to do next.
+how the pipeline works and what was learned so far. Read `ROADMAP.md` for what to do next, and `docs/teacher-student.md` for the
+teacher/student method (Basel/London/Toronto) the roadmap is built on.
 Work on the next unchecked item there, tick it when done, and add decisions to its log.
 
 ## Setup and commands
@@ -58,6 +59,8 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
 - The camera azimuth must be 45° to the building grid (~55° in Thalwil), not to north.
 - Both image models invent water around a dark background. Use the light background and
   the prompt sentence in `config.yaml`.
+- Nouns in a prompt get drawn ("lake", "SBB train" → invented lakes and trains). Prompts
+  describe how to draw, never what; facts like water come as a per-frame truth sentence.
 
 ## Language
 

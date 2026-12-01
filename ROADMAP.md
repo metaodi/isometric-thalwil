@@ -14,8 +14,9 @@ record decisions in the "Decisions" log at the bottom.
    so they apply to all directions. Image-level redraws (`refine_building.py`) are reserved
    for a few landmarks, at the very end.
 2. **No AI spend before the plain render looks right.** Phases 1 and 2 are compute-only.
-3. **One continuous image per direction.** Generate in overlapping screen-space windows,
-   stitch, serve as a zoom pyramid. No independent tiles with visible seams.
+3. **One continuous image per direction.** The student draws each direction as one joint
+   latent canvas (overlapping windows averaged at every denoising step). No independent
+   tiles with visible seams.
 4. **Fixed cameras.** One pinned azimuth per direction for the whole municipality (not
    `auto` per tile).
 5. **Reproducible.** Everything is driven by `config.yaml` + `overrides.yaml`; every API
@@ -39,83 +40,114 @@ invented lake; photo-based facade colour survives stylisation.
 
 ## Phase 1 – Whole municipality, plain render (no AI)
 
-Goal: a zoomable "control map" of all of Thalwil for every candidate direction, to judge
-occlusion and choose 4 vs. 8 directions.
+Goal: a zoomable "control map" of all of Thalwil for every candidate direction, rendered on
+the exact frame lattice the teacher and student will later use. Method details:
+[docs/teacher-student.md](docs/teacher-student.md).
 
-- [ ] **Area:** load the municipal boundary from swissBOUNDARIES3D (STAC), add a buffer,
-      include a strip of lake in front of the shore.
+- [ ] **Fix camera and resolution first** (Basel's lesson: changing them later means
+      redrawing everything). Candidates: 30° elevation at 0.25 m/px (Basel, Toronto) vs. our
+      26.565° (2:1) at 0.345 m/px. Render a test area in both before deciding.
+- [ ] **Input quality check:** does Kanton Zürich publish a textured 3D mesh (like Basel's
+      3D-Luftbild)? If yes, evaluate it as the render input instead of LOD2 + DOP drape.
+      If no: decide whether the LOD2 render is rich enough (facade colours, window
+      textures by building type) or whether Google 3D Tiles are worth the ToS check.
+- [ ] **Area:** load the municipal boundary from swissBOUNDARIES3D (STAC), add an edge band
+      so no seam/cloud edge sits on the boundary, plus a strip of lake in front of the shore.
 - [ ] **Fetch:** extend `fetch.py` to take a polygon/bbox from the boundary instead of a tile
       centre; one manifest per area (the current single `manifest.json` gets overwritten).
       Expect ~3 GB raw data → best done in a local environment.
-- [ ] **Scene chunks:** split the scene into chunks (e.g. 500 m), terrain at 1 m (0.5 m near
-      the camera-facing detail is not needed at 0.345 m/px), buildings/trees per chunk.
-      All chunks share one LV95 local origin for the whole municipality.
+- [ ] **Scene chunks:** split the scene into chunks (e.g. 500 m), terrain at 1 m,
+      buildings/trees per chunk, assign each building to exactly one chunk. All chunks share
+      one LV95 local origin for the whole municipality.
 - [ ] **Camera per direction:** pin azimuths in `config.yaml`:
       grid-diagonal views ≈ 10° / 100° / 190° / 280° (diamond look) and
       grid-aligned views ≈ 55° / 145° / 235° / 325° (front-on look).
-      Same elevation (26.565°) and scale (0.345 m/px) for all.
-- [ ] **Screen-space windows:** compute the projected bounding box of the area per direction,
-      split into 1024×1024 windows with overlap (e.g. 128 px), render each window with
-      ortho camera shift (only the chunks visible in that window are loaded).
+- [ ] **Frame lattice:** one global pixel lattice per direction; frames 1024×1024 at a
+      768 px stride, moved by whole pixels only. Each frame gets colour, depth, edges,
+      class mask and building-ID mask. Render deterministically (same frame = same bytes)
+      and store a checksum per frame.
 - [ ] **Stitch** colour / mask / building-ID / edges into one large image per direction;
-      build a tile pyramid (DZI or XYZ) and a minimal viewer page with a direction switcher.
-- [ ] **Per-direction stats:** occlusion share (roads, ground) and number of windows.
-- [ ] **Fix quirks:** tile-aware water handling (lake plane per chunk), building centroid
-      filter → assign each building to exactly one chunk.
+      build a tile pyramid (512 px WebP) and a minimal viewer with a direction switcher.
+- [ ] **Per-direction stats:** occlusion share (roads, ground), number of frames.
 
-**Review gate 1:** look at all 8 plain maps. Decide: 4 or 8 directions? Elevation angle?
-Pixel density?
+**Review gate 1:** look at the plain maps. Decide: 4 or 8 directions, elevation,
+resolution, input source. After this gate these are frozen.
 
 ---
 
-## Phase 2 – Style pilot with seams
+## Phase 2 – Teacher: training pairs
 
-Goal: a stitched, seamless 2×3 window patch in the final style, and a model decision.
+Goal: ~350–400 checked render→drawing pairs plus ~20 held-out frames.
+Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
 
-- [ ] **Tile-aware prompt:** mention lake/railway only where the window contains them
-      (from class mask / scene info).
-- [ ] **Seam handling:** generate windows in a fixed order; each new window gets the already
-      generated overlap from its neighbours as fixed content (mask edit: overlap kept,
-      rest generated), then composite with feathering. Reuse the mask logic from
-      `refine_building.py`.
-- [ ] **Model comparison on the same patch:** OpenAI vs. Gemini vs. a fine-tuned
-      Qwen-Image-Edit + LoRA (train on ~40 best render→stylised pairs from OpenAI).
-      Criteria: geometry fidelity (building-ID overlap), style consistency, seams, cost/time.
-- [ ] **Better metric:** per-building check using the ID mask (is a building present at its
-      position in the output?) – replaces the weak `score.py` edge metric.
-- [ ] **Cost model:** fill provider prices into `config.yaml`; extrapolate to
-      windows × directions × attempts.
+- [ ] **Teacher choice on a few frames** (≤ 10 frames × candidates): GPT Image 2.6/2.5,
+      Nano Banana 2.1, Gemini 3 Pro Image. Expected winner: GPT Image 2.6 (Basel, Toronto
+      and our own test).
+- [ ] **Prompt rewrite: how to draw, never what.** Fidelity first (add/remove nothing, same
+      pixel), flat colours with thin dark outlines, 2–3 tones per area, every area keeps its
+      hue, no text. One allowed change: summer foliage on leaf-off trees. Remove all nouns
+      (lake, SBB train, …) from `config.yaml`.
+- [ ] **Per-frame truth sentence** from the class mask, e.g. "WATER IN THIS VIEW: none."
+- [ ] **Frame selection** balanced over place types: old village core, low-rise residential,
+      large modern blocks, rail/station, lake shore and lake, forest/parks, hillside
+      vineyards/fields. Frames from all main directions.
+- [ ] **Automatic checks** (`pipeline/checks.py`) against our own render data:
+      position (≤ 1 px shift, ≤ 0.2 % zoom), structure (≥ ~87 % of depth edges drawn),
+      water (class mask), colour per building (building-ID mask + render colour),
+      trees (green where vegetation, no green elsewhere), photo-copy (flat-pixel share),
+      text (OCR; `tesseract` needs approval to install). Up to 3 tries, then drop.
+- [ ] **Self-test of the checks:** damage good drawings on purpose (shift, zoom, delete/invent
+      a block, grey water, orange roofs) and confirm the right check fires; tune thresholds
+      in both directions.
+- [ ] **Spending cap** in `stylize.py` (hard dollar limit per run), every call in `runs.jsonl`.
+- [ ] Replaces `score.py` with the check metrics.
 
-**Review gate 2:** pick the model and style; confirm budget.
+**Review gate 2:** contact sheets of accepted and rejected pairs. Is the style right?
 
 ---
 
-## Phase 3 – One direction complete
+## Phase 3 – Student and the first full direction
 
-- [ ] Stylise all windows of the main direction (lake side, looking uphill).
-- [ ] Stitch → pyramid → viewer.
-- [ ] Review pass: list buildings that look wrong (EGID from `buildings.json` /
+Goal: one direction of all of Thalwil drawn as one seamless image.
+Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credit only).
+
+- [ ] **Training setup:** ai-toolkit, Qwen-Image-2.1-Turbo (int8) + Turbo training adapter,
+      LoRA rank 32, lr 1e-4, batch 1, 1024 px, ~3,000 steps, checkpoint every 500.
+      Input convention: render with 2 px red frame + infill prompt (London/NYC).
+      Include some half-render/half-drawing inputs so the LoRA can extend finished areas.
+- [ ] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour
+      distance. Don't just take the last one.
+- [ ] **Joint sampler** (`pipeline/draw.py`, the main build item, no public code):
+      one latent per direction, 1024 windows at 768 stride, alternate steps shifted 384 px,
+      tent-weighted averaging; blocks of ~3072 px in dependency waves with pinned neighbour
+      margins (RePaint). Per-step latent checkpoints, atomic writes, refuse to run on a
+      missing or mismatched frame (checksum). Watch for the VAE dark-rim artefact at canvas
+      edges.
+- [ ] **Seam test:** colour-jump ratio across block borders vs. elsewhere (target ≈ render's
+      own ratio, ~1.0).
+- [ ] **Lake handling:** water check on the result; paint out anything drawn on open water,
+      or draw only a shore band and fill the open lake procedurally.
+- [ ] Draw the main direction (lake side, looking uphill), stitch → pyramid → viewer.
+
+**Review gate 3:** quality of a whole direction. Good enough to repeat?
+
+---
+
+## Phase 4 – Corrections, all directions, viewer
+
+- [ ] **Review pass:** list buildings that look wrong (EGID via `buildings.json` /
       `render_building_ids.png`).
-- [ ] Corrections via `overrides.yaml` (colour, material, roof type, short description);
-      regenerate only the windows that contain the corrected buildings.
-- [ ] Extend overrides schema: `material` (wood slats, brick, plaster, glass), `roof_type`,
-      `description` → fed into the prompt of the windows containing the building.
-- [ ] Optional data sources for facade colours: own photos, Mapillary
-      (⚠ CC BY-SA – check licence implications first), cantonal 3D/oblique imagery
-      (check Kanton Zürich availability).
-
-**Review gate 3:** is the quality good enough to repeat for the other directions?
-
----
-
-## Phase 4 – All directions + viewer
-
-- [ ] Run the remaining directions (same overrides, same model).
-- [ ] Landmark pass: hand-picked buildings (church, station, municipal hall, lido) with
-      `refine_building.py` per direction if still needed.
-- [ ] Viewer: pan / zoom / rotate between directions, attribution "© swisstopo",
-      plus credits for any other sources.
-- [ ] Hosting: pyramids in object storage (not in git), static viewer.
+- [ ] **Corrections in 3D** via `overrides.yaml` (colour now; later `material`, `roof_type`).
+      The student redraws from the render, so a correction reaches every direction after
+      re-rendering and re-drawing only the affected blocks.
+- [ ] Optional facade-colour sources: own photos, Mapillary (⚠ CC BY-SA, check licence first).
+- [ ] Draw the remaining directions with the same LoRA (Basel: trained on 4 main directions,
+      diagonals worked too).
+- [ ] Landmark pass only where still needed: `refine_building.py` (teacher) per direction.
+- [ ] Viewer: pan / zoom / rotate (8 steps), hard pixels when zoomed, attribution
+      "© swisstopo" + "Built with Qwen" + other sources.
+- [ ] Hosting: 512 px WebP tiles in object storage / Cloudflare (watch file-count limits),
+      not in git.
 - [ ] Optional extras (Basel-style): trains along the timetable, lake boats, day/night.
 
 ---
@@ -124,7 +156,9 @@ Goal: a stitched, seamless 2×3 window patch in the final style, and a model dec
 
 - 4 or 8 directions? (Gate 1)
 - Final pixel density: 0.345 m/px (≈ 29 px per 10 m house) or coarser for a chunkier look?
-- Which style model? (Gate 2)
+- Teacher: GPT Image 2.6 confirmed? (Gate 2)
+- Qwen Research License (student weights) is non-commercial only; fine for a fan project,
+  relevant if the map is ever used commercially.
 - Licence of the final map (depends on sources: swisstopo OGD is fine; Mapillary CC BY-SA
   would impose share-alike).
 - Where do outputs live once the environment is local (keep `out/` out of git)?
@@ -138,3 +172,4 @@ Goal: a stitched, seamless 2×3 window patch in the final style, and a model dec
 | 2026-11-30 | Building IDs = EGID (fallback gml:id) | official ID, look-up on map.geo.admin.ch |
 | 2026-11-30 | Gemini key via `x-goog-api-key` network secret | Bearer only works on the OpenAI-compatible endpoint |
 | 2026-12-01 | Corrections primarily in 3D (`overrides.yaml`), image redraws only for landmarks | multiple view directions |
+| 2026-12-01 | Adopt the teacher/student method (GPT Image 2.6 teacher → Qwen-Image-2.1-Turbo LoRA, joint latent per direction) | Basel/London/Toronto: consistent, seamless, ≈ $100 for a whole city; see docs/teacher-student.md |
