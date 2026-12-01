@@ -1,0 +1,65 @@
+# CLAUDE.md
+
+Isometric pixel-art map of Thalwil (ZH) from swisstopo open data. Read `README.md` for
+how the pipeline works and what was learned so far. Read `ROADMAP.md` for what to do next.
+Work on the next unchecked item there, tick it when done, and add decisions to its log.
+
+## Setup and commands
+
+- Python 3.13 venv at `.venv` (uv). Blender is the PyPI `bpy` wheel inside the venv. Never
+  install Blender or other packages system-wide without asking.
+- Run everything from the repo root with the venv active:
+  - `python pipeline/fetch.py [--center E N]`
+  - `python pipeline/build_scene.py [--center E N --name TILE] [--skip-prepare]`
+  - `python pipeline/render.py [--center E N --name TILE] [--only dimetric]`
+  - `python pipeline/stylize.py --tile TILE --tag TAG [--providers openai gemini] [--dry-run]`
+  - `python pipeline/refine_building.py --tile TILE --egid EGID --photo PATH --source FILE --provider openai`
+  - `python pipeline/make_compare.py` → `out/compare.html`
+- After editing `overrides.yaml`: run `build_scene.py --skip-prepare`, then `render.py`.
+
+## Conventions
+
+- **Coordinates:** LV95 (EPSG:2056) everywhere, heights in m a.s.l. Blender uses a local
+  frame that is only a translation (x = E − cx, y = N − cy, z = H). Never reproject.
+- **Settings** go in `config.yaml`, never hardcoded. Per-building fixes go in
+  `overrides.yaml`, keyed by EGID.
+- **Corrections in 3D first** (overrides), image-level redraws only for landmarks (see
+  ROADMAP principles).
+- **Data:** `data/raw/` holds untouched downloads, never modify them. `data/work/` holds
+  intermediates, `data/refs/` holds reference photos. All of `data/` is git-ignored.
+  Never commit photos, raw data or keys.
+- **Outputs:** `out/<tile>/<projection>/…`. `out/` is committed only for review in
+  Phase 0; for larger runs keep outputs out of git (object storage).
+- **Attribution:** "© swisstopo" on every published image or page.
+- Model IDs are never hardcoded. `stylize.py` resolves them from the `prefer` lists
+  against the providers' live model lists.
+
+## Paid API calls
+
+- Image-model calls cost money. Before any run beyond what the user asked for, say how
+  many calls it is and ask. Use `--dry-run` to check model resolution first.
+- Every call must be logged to `out/runs.jsonl` (prompt, model, seed, usage, latency).
+- In the cloud environment, keys are network secrets injected by the proxy. Run with
+  placeholder env vars: `OPENAI_API_KEY=proxy-injected GEMINI_API_KEY=proxy-injected …`.
+  The Gemini key must be sent as `x-goog-api-key` (native endpoint), not Bearer.
+  Locally, set the real keys in the environment (e.g. `.env`, git-ignored).
+
+## Known quirks (don't rediscover)
+
+- bpy 5.x headless does not write Z/Normal passes to multilayer EXR. Depth, normals,
+  classes and building IDs are rendered as 1-sample emission passes instead.
+- In Blender 5, setting `image_settings.media_type` changes the allowed `file_format`
+  values (`MULTI_LAYER_IMAGE` → `OPEN_EXR_MULTILAYER`).
+- Tile centres are snapped to whole metres so the 0.1/0.5/1 m rasters align
+  (otherwise `rasterio.merge` leaves a nodata row).
+- The street-directory zip uses backslash paths, so it has to be extracted manually.
+- swissSURFACE3D vegetation is a single class 3. The 2025 DOP is leaf-off, so tree crowns
+  are blended towards green.
+- The camera azimuth must be 45° to the building grid (~55° in Thalwil), not to north.
+- Both image models invent water around a dark background. Use the light background and
+  the prompt sentence in `config.yaml`.
+
+## Language
+
+The user writes in German; reply in German. Code, comments, commit messages and repo
+docs are in English.
