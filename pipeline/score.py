@@ -11,6 +11,7 @@
   render silhouette. Only useful for comparing outputs with each other.
 Writes stylized/scores.json.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -51,7 +52,9 @@ def main():
             continue
         out = np.asarray(Image.open(f).convert("RGB").resize(sil_r.shape[::-1], Image.LANCZOS))
         k = 24
-        corners = np.concatenate([out[:k, :k], out[:k, -k:], out[-k:, :k], out[-k:, -k:]]).reshape(-1, 3)
+        corners = np.concatenate([out[:k, :k], out[:k, -k:], out[-k:, :k], out[-k:, -k:]]).reshape(
+            -1, 3
+        )
         bg = np.median(corners, axis=0)
         sil_o = np.linalg.norm(out.astype(float) - bg, axis=-1) > 28
         sil_o = ndimage.binary_opening(sil_o, iterations=2)
@@ -60,13 +63,20 @@ def main():
         dist_to_o = ndimage.distance_transform_edt(~e_o)
         prec = float(dist_to_r[e_o].mean()) if e_o.any() else None
         rec = float(dist_to_o[edges_r & inner].mean())
-        rows.append(dict(output=f.name, silhouette_iou=round(float(iou), 3),
-                         out_edges_to_render_px=round(prec, 2) if prec else None,
-                         render_edges_to_out_px=round(rec, 2)))
+        rows.append(
+            dict(
+                output=f.name,
+                silhouette_iou=round(float(iou), 3),
+                out_edges_to_render_px=round(prec, 2) if prec else None,
+                render_edges_to_out_px=round(rec, 2),
+            )
+        )
     write_json(d / "stylized" / "scores.json", rows)
     print(f"{'output':28s} {'sil.IoU':>8s} {'out→render':>11s} {'render→out':>11s}")
     for r in rows:
-        print(f"{r['output']:28s} {r['silhouette_iou']:8.3f} {r['out_edges_to_render_px']:11.2f} {r['render_edges_to_out_px']:11.2f}")
+        print(
+            f"{r['output']:28s} {r['silhouette_iou']:8.3f} {r['out_edges_to_render_px']:11.2f} {r['render_edges_to_out_px']:11.2f}"
+        )
 
 
 if __name__ == "__main__":

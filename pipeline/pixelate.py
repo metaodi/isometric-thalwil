@@ -11,6 +11,7 @@ up with nearest-neighbour, so every "pixel" is a hard factor x factor block:
 Applied to a whole stitched map it gives one consistent pixel grid everywhere, which a
 prompt alone cannot guarantee.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -20,8 +21,14 @@ import numpy as np
 from PIL import Image
 
 
-def pixelate(im: Image.Image, factor: int = 3, colors: int = 48, dark: int = 70,
-             dark_share: float = 0.3, dither: bool = False) -> Image.Image:
+def pixelate(
+    im: Image.Image,
+    factor: int = 3,
+    colors: int = 48,
+    dark: int = 70,
+    dark_share: float = 0.3,
+    dither: bool = False,
+) -> Image.Image:
     a = np.asarray(im.convert("RGB")).astype(np.float32)
     h, w = (a.shape[0] // factor) * factor, (a.shape[1] // factor) * factor
     a = a[:h, :w]
@@ -31,15 +38,25 @@ def pixelate(im: Image.Image, factor: int = 3, colors: int = 48, dark: int = 70,
     lum = blocks.mean(axis=3)
     is_dark = lum < dark
     share = is_dark.mean(axis=2)
-    dark_mean = np.where(is_dark[..., None], blocks, 0).sum(axis=2) / np.maximum(is_dark.sum(axis=2), 1)[..., None]
-    small = np.where((share >= dark_share)[..., None], dark_mean, mean).clip(0, 255).astype(np.uint8)
-    q = Image.fromarray(small).quantize(colors=colors, method=Image.Quantize.MEDIANCUT,
-                                        dither=Image.Dither.FLOYDSTEINBERG if dither else Image.Dither.NONE)
+    dark_mean = (
+        np.where(is_dark[..., None], blocks, 0).sum(axis=2)
+        / np.maximum(is_dark.sum(axis=2), 1)[..., None]
+    )
+    small = (
+        np.where((share >= dark_share)[..., None], dark_mean, mean).clip(0, 255).astype(np.uint8)
+    )
+    q = Image.fromarray(small).quantize(
+        colors=colors,
+        method=Image.Quantize.MEDIANCUT,
+        dither=Image.Dither.FLOYDSTEINBERG if dither else Image.Dither.NONE,
+    )
     return q.convert("RGB").resize((w, h), Image.NEAREST)
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("image")
     ap.add_argument("--factor", type=int, default=3)
     ap.add_argument("--colors", type=int, default=48)
@@ -47,7 +64,11 @@ def main():
     ap.add_argument("--out")
     args = ap.parse_args()
     src = Path(args.image)
-    out = Path(args.out) if args.out else src.with_name(f"{src.stem}_px{args.factor}c{args.colors}.png")
+    out = (
+        Path(args.out)
+        if args.out
+        else src.with_name(f"{src.stem}_px{args.factor}c{args.colors}.png")
+    )
     pixelate(Image.open(src), args.factor, args.colors, dither=args.dither).save(out)
     print(out)
 

@@ -11,6 +11,7 @@ downloads only the b3dm tiles needed for an area at a chosen level.
 
 Downloaded b3dm files are stored unmodified under data/raw/mesh/tiles/.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -72,7 +73,9 @@ def read_member(session: requests.Session, url: str, entry: dict) -> bytes:
     nlen = int.from_bytes(h[26:28], "little")
     elen = int.from_bytes(h[28:30], "little")
     start = off + 30 + nlen + elen
-    data = session.get(url, headers={"Range": f"bytes={start}-{start + entry['csize'] - 1}"}, timeout=300).content
+    data = session.get(
+        url, headers={"Range": f"bytes={start}-{start + entry['csize'] - 1}"}, timeout=300
+    ).content
     if len(data) != entry["csize"]:
         raise IOError(f"short read for {entry['name']}")
     return zlib.decompress(data, -15) if entry["method"] == 8 else data
@@ -81,9 +84,17 @@ def read_member(session: requests.Session, url: str, entry: dict) -> bytes:
 def build_index(url: str, out: Path) -> None:
     f = HTTPRangeFile(url)
     z = zipfile.ZipFile(io.BufferedReader(f, buffer_size=1 << 20))
-    members = {i.filename: dict(name=i.filename, size=i.file_size, csize=i.compress_size,
-                                offset=i.header_offset, method=i.compress_type)
-               for i in z.infolist() if not i.is_dir()}
+    members = {
+        i.filename: dict(
+            name=i.filename,
+            size=i.file_size,
+            csize=i.compress_size,
+            offset=i.header_offset,
+            method=i.compress_type,
+        )
+        for i in z.infolist()
+        if not i.is_dir()
+    }
     print(f"{len(members)} members in archive")
     s = requests.Session()
     s.headers.update(UA)
@@ -100,15 +111,31 @@ def build_index(url: str, out: Path) -> None:
                 todo.append(path)
             elif path in members and uri.endswith(".b3dm"):
                 w, so, e, n, hmin, hmax = node["boundingVolume"]["region"]
-                xs, ys = zip(*[to_lv95.transform(math.degrees(lo), math.degrees(la))
-                               for lo in (w, e) for la in (so, n)])
+                xs, ys = zip(
+                    *[
+                        to_lv95.transform(math.degrees(lo), math.degrees(la))
+                        for lo in (w, e)
+                        for la in (so, n)
+                    ]
+                )
                 m = members[path]
-                tiles.append(dict(name=path, level=int(uri.rsplit("/", 1)[-1].split("-")[0])
-                                  if uri.rsplit("/", 1)[-1].split("-")[0].isdigit() else -1,
-                                  geometric_error=ge,
-                                  bbox_lv95=[min(xs), min(ys), max(xs), max(ys)],
-                                  h_ellipsoid=[hmin, hmax],
-                                  size=m["size"], csize=m["csize"], offset=m["offset"], method=m["method"]))
+                tiles.append(
+                    dict(
+                        name=path,
+                        level=(
+                            int(uri.rsplit("/", 1)[-1].split("-")[0])
+                            if uri.rsplit("/", 1)[-1].split("-")[0].isdigit()
+                            else -1
+                        ),
+                        geometric_error=ge,
+                        bbox_lv95=[min(xs), min(ys), max(xs), max(ys)],
+                        h_ellipsoid=[hmin, hmax],
+                        size=m["size"],
+                        csize=m["csize"],
+                        offset=m["offset"],
+                        method=m["method"],
+                    )
+                )
         for ch in node.get("children", []):
             walk(ch, base_dir, ge)
 
@@ -130,9 +157,15 @@ def build_index(url: str, out: Path) -> None:
 
 def select(index: dict, ext, level: int) -> list[dict]:
     x0, y0, x1, y1 = ext
-    return [t for t in index["tiles"] if t["level"] == level
-            and t["bbox_lv95"][0] < x1 and t["bbox_lv95"][2] > x0
-            and t["bbox_lv95"][1] < y1 and t["bbox_lv95"][3] > y0]
+    return [
+        t
+        for t in index["tiles"]
+        if t["level"] == level
+        and t["bbox_lv95"][0] < x1
+        and t["bbox_lv95"][2] > x0
+        and t["bbox_lv95"][1] < y1
+        and t["bbox_lv95"][3] > y0
+    ]
 
 
 def fetch(index: dict, tiles: list[dict], dest: Path) -> list[Path]:
@@ -156,7 +189,9 @@ def fetch(index: dict, tiles: list[dict], dest: Path) -> list[Path]:
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("cmd", choices=["index", "fetch"])
     ap.add_argument("--config")
     ap.add_argument("--center", nargs=2, type=float, metavar=("E", "N"))

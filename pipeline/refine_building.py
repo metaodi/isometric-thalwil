@@ -13,6 +13,7 @@
   so the rest of the tile stays pixel-identical.
 Output: stylized/<source>_egid<EGID>.png (+ _crop.png before/after), logged to out/runs.jsonl.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -27,6 +28,7 @@ from PIL import Image, ImageFilter
 from scipy import ndimage
 
 import sys
+
 sys.path.insert(0, str(Path(__file__).parent))
 from common import load_config  # noqa: E402
 import stylize  # noqa: E402
@@ -54,7 +56,9 @@ def png(im: Image.Image) -> bytes:
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--tile", required=True)
     ap.add_argument("--projection", default="dimetric")
     ap.add_argument("--egid", required=True)
@@ -91,28 +95,50 @@ def main():
         mask = np.zeros(region.shape + (4,), np.uint8)
         mask[..., 3] = np.where(region, 0, 255)  # transparent = edit
         import requests
-        files = [("image[]", ("tile.png", png(src), "image/png")),
-                 ("image[]", ("photo.png", png(photo), "image/png")),
-                 ("mask", ("mask.png", png(Image.fromarray(mask, "RGBA")), "image/png"))]
-        data = {"model": model, "prompt": prompt + " The second image is the reference photo.",
-                "n": "1", "size": mcfg.get("size", "1024x1024")}
+
+        files = [
+            ("image[]", ("tile.png", png(src), "image/png")),
+            ("image[]", ("photo.png", png(photo), "image/png")),
+            ("mask", ("mask.png", png(Image.fromarray(mask, "RGBA")), "image/png")),
+        ]
+        data = {
+            "model": model,
+            "prompt": prompt + " The second image is the reference photo.",
+            "n": "1",
+            "size": mcfg.get("size", "1024x1024"),
+        }
         if mcfg.get("quality"):
             data["quality"] = mcfg["quality"]
-        r = requests.post(f"{stylize.OPENAI}/images/edits", headers={"Authorization": f"Bearer {key}"},
-                          data=data, files=files, timeout=600)
+        r = requests.post(
+            f"{stylize.OPENAI}/images/edits",
+            headers={"Authorization": f"Bearer {key}"},
+            data=data,
+            files=files,
+            timeout=600,
+        )
         if r.status_code >= 400:
             raise SystemExit(f"OpenAI {r.status_code}: {r.text[:500]}")
         j = r.json()
         import base64
-        out_bytes, usage, seed = base64.b64decode(j["data"][0]["b64_json"]), j.get("usage", {}), None
+
+        out_bytes, usage, seed = (
+            base64.b64decode(j["data"][0]["b64_json"]),
+            j.get("usage", {}),
+            None,
+        )
     else:
         model = stylize.resolve(stylize.gemini_models(key), mcfg, "gemini")
         mask_vis = Image.fromarray(np.where(region, 255, 0).astype(np.uint8))
         images = [("tile.png", png(src)), ("photo.png", png(photo)), ("mask.png", png(mask_vis))]
         out_bytes, usage, seed = stylize.gemini_edit(
-            key, model, prompt + " The second image is the reference photo. The third image is a mask: "
+            key,
+            model,
+            prompt + " The second image is the reference photo. The third image is a mask: "
             "white marks the region to edit, black must stay unchanged. Return the full tile.",
-            images, mcfg, seed=2000)
+            images,
+            mcfg,
+            seed=2000,
+        )
     latency = round(time.time() - t0, 2)
 
     gen = Image.open(io.BytesIO(out_bytes)).convert("RGB")
@@ -132,13 +158,27 @@ def main():
     crop = Image.new("RGB", (w * 2 + 8, h), (255, 255, 255))
     crop.paste(src.crop(box), (0, 0))
     crop.paste(result.crop(box), (w + 8, 0))
-    crop.resize((crop.width * 2, crop.height * 2), Image.NEAREST).save(d / "stylized" / f"crop_{stem}_egid{args.egid}.png")
+    crop.resize((crop.width * 2, crop.height * 2), Image.NEAREST).save(
+        d / "stylized" / f"crop_{stem}_egid{args.egid}.png"
+    )
 
-    rec = dict(ts=datetime.now(timezone.utc).isoformat(), tile=args.tile, projection=args.projection,
-               provider=args.provider, model=model, kind="refine_building", egid=args.egid,
-               source=args.source, photo=Path(args.photo).name, prompt=prompt, seed=seed,
-               usage=usage, latency_s=latency, ok=True,
-               output=str(out.relative_to(cfg["paths"]["out"])))
+    rec = dict(
+        ts=datetime.now(timezone.utc).isoformat(),
+        tile=args.tile,
+        projection=args.projection,
+        provider=args.provider,
+        model=model,
+        kind="refine_building",
+        egid=args.egid,
+        source=args.source,
+        photo=Path(args.photo).name,
+        prompt=prompt,
+        seed=seed,
+        usage=usage,
+        latency_s=latency,
+        ok=True,
+        output=str(out.relative_to(cfg["paths"]["out"])),
+    )
     with open(cfg["paths"]["out"] / "runs.jsonl", "a") as f:
         f.write(json.dumps(rec) + "\n")
     print(f"[{args.provider}] {model}: {latency}s -> {out}")

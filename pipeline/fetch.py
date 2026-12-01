@@ -5,6 +5,7 @@ spatial tile (or a pinned year), and downloads the matching asset into
 data/raw/<source>/. Existing files with the right size are skipped. Raw files
 are never modified. A manifest is written to data/raw/manifest.json.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -82,7 +83,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config")
     ap.add_argument("--only", nargs="*", help="subset of sources to fetch")
-    ap.add_argument("--center", nargs=2, type=float, metavar=("E", "N"), help="override tile centre (LV95)")
+    ap.add_argument(
+        "--center", nargs=2, type=float, metavar=("E", "N"), help="override tile centre (LV95)"
+    )
     ap.add_argument("--size", type=float, help="override tile size in m (core, without buffer)")
     args = ap.parse_args()
 
@@ -113,9 +116,15 @@ def main() -> None:
             head = requests.head(asset["href"], headers=UA, timeout=60)
             size = int(head.headers.get("content-length", 0)) or None
             download(asset["href"], dest, size)
-            files.append({"item": it["id"], "datetime": it["properties"]["datetime"],
-                          "file": str(dest.relative_to(raw)), "href": asset["href"],
-                          "bbox_wgs84": it.get("bbox")})
+            files.append(
+                {
+                    "item": it["id"],
+                    "datetime": it["properties"]["datetime"],
+                    "file": str(dest.relative_to(raw)),
+                    "href": asset["href"],
+                    "bbox_wgs84": it.get("bbox"),
+                }
+            )
         manifest["sources"][name] = files
     write_json(raw / "manifest.json", manifest)
     print("manifest ->", raw / "manifest.json")
