@@ -14,13 +14,26 @@ Next steps are tracked in [ROADMAP.md](ROADMAP.md); conventions for Claude Code 
 
 ## Setup
 
-No system-wide installs. Everything lives in a uv venv, and Blender comes from the
-`bpy` wheel on PyPI (bpy 5.3 for Python 3.13):
+No system-wide installs. The repo is a uv project (`pyproject.toml`, `uv.lock`,
+`.python-version` = 3.13); Blender comes from the `bpy` wheel on PyPI (bpy 5.3 for
+Python 3.13). `uv sync` creates `.venv` and installs the locked dependencies:
 
 ```bash
-uv venv .venv && source .venv/bin/activate
-uv pip install pyproj requests pyyaml numpy scipy pillow rasterio shapely pyogrio \
-               "laspy[lazrs]" mapbox-earcut lxml trimesh OpenEXR bpy
+uv sync
+source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
+```
+
+Add new dependencies with `uv add <package>` (updates `pyproject.toml` and `uv.lock`), not
+with `pip install`. The project is not packaged (`[tool.uv] package = false`): uv only
+manages the venv and the lockfile, and the scripts in `pipeline/` are run as plain scripts.
+
+API keys for step 4: copy `.env.dist` to `.env` (git-ignored) and fill in
+`OPENAI_API_KEY` and `GEMINI_API_KEY`. The scripts read the keys from the environment and do
+not load `.env` themselves, so either export them or run through uv:
+
+```bash
+cp .env.dist .env                  # then edit .env
+uv run --env-file .env python pipeline/stylize.py --dry-run
 ```
 
 All settings are in `config.yaml`: tile, data sources, scene, camera, prompt and models.
@@ -37,8 +50,10 @@ All settings are in `config.yaml`: tile, data sources, scene, camera, prompt and
 | (score) | `python pipeline/score.py --tile bahnhof` | rough geometry scores, `stylized/scores.json` |
 
 Step 4 needs the API keys and network access to `api.openai.com` and
-`generativelanguage.googleapis.com`. In this cloud environment the keys are stored as network
-secrets and the proxy injects them, so the env vars only need placeholder values:
+`generativelanguage.googleapis.com`. Locally the keys come from `.env` (see Setup):
+`uv run --env-file .env python pipeline/stylize.py --tag light`. In the Claude Code cloud
+environment (where this project started) the keys are stored as network secrets and the
+proxy injects them, so the env vars only need placeholder values there:
 `OPENAI_API_KEY=proxy-injected GEMINI_API_KEY=proxy-injected python pipeline/stylize.py --tag light`.
 The Gemini key must be sent as `x-goog-api-key`. As `Authorization: Bearer` it only works
 on Gemini's OpenAI-compatible endpoint, which `stylize.py` does not use. Use `--dry-run` to
