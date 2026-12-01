@@ -60,6 +60,8 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
 - swissSURFACE3D vegetation is a single class 3. The 2025 DOP is leaf-off, so tree crowns
   are blended towards green.
 - The camera azimuth must be 45° to the building grid (~55° in Thalwil), not to north.
+  For Zürich it is pinned: 36° (config), 2:1 dimetric, 0.345 m/px. `auto` flips between
+  near-tie diagonals on larger tiles; never use it for production.
 - Both image models invent water around a dark background. Use the light background and
   the prompt sentence in `config.yaml`.
 - Zürich mesh tiles are glTF y-up: ECEF = (x, −z, y) of the glTF world coordinates.

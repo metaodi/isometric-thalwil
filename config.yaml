@@ -87,14 +87,20 @@ render:
   #                pin the value once so all tiles share one camera.
   # 'auto_north' = 45 deg off north instead of off the building grid.
   # or a number, e.g. 87.5
-  azimuth_deg: auto
+  # Decided 2026-12-02 for Zürich: main direction 36 deg (camera NE looking SW,
+  # 45 deg to the street grid). Further directions = 36 + k*90 (diamond look) and
+  # 81 + k*90 (grid-aligned) – see ROADMAP Phase 1.
+  azimuth_deg: 36
+  # Decided 2026-12-02: 2:1 dimetric is the map projection. `isometric` is kept only
+  # for comparison; render with `--only dimetric` for production.
   projections:
     dimetric:  {elevation_deg: 26.565}   # atan(1/2): exact 2:1 pixel-art lines
-    isometric: {elevation_deg: 35.264}   # atan(1/sqrt 2): true isometric
+    isometric: {elevation_deg: 35.264}   # atan(1/sqrt 2): true isometric (comparison)
   # Ortho scale = projected width of the core tile (size*sqrt2) * margin
   frame_margin: 1.0
-  # Fixed map scale in metres per pixel. null = frame the core tile (size*sqrt2 across).
-  metres_per_pixel: null
+  # Fixed map scale in metres per pixel (decided 2026-12-02: 0.345 m/px, i.e. a
+  # 1024 px frame covers ~353 m). null = frame the core tile (size*sqrt2 across).
+  metres_per_pixel: 0.345
   # Sun relative to the camera azimuth: +40 deg = from the screen's upper left, so
   # left-facing facades are lit and right-facing ones darker (classic city-builder
   # look). Use `azimuth_deg` instead for an absolute direction. Note: the DOP has
@@ -136,7 +142,10 @@ stylize:
   # Style presets for `stylize.py --prompt teacher --style NAME`. Describe the drawing
   # technique only: no scene content, and no game or brand names (names are nouns too,
   # and get drawn as content). Add new presets here.
-  default_style: illustration
+  default_style: pixel_chunky_bright   # decided 2026-12-02
+  # Teacher input: shrink the render to this factor and re-enlarge with hard pixels
+  # before upload (best alignment in the style tests).
+  teacher_input_scale: 0.5
   styles:
     illustration: >-
       Drawing style: flat colour areas with thin, crisp dark outlines, two to three tones

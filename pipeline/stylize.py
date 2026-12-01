@@ -148,7 +148,7 @@ def main():
     ap.add_argument("--prompt", choices=["default", "teacher"], default="default",
                     help="'teacher': technique-only prompt, render only, per-frame water sentence")
     ap.add_argument("--style", help="style preset from config stylize.styles (teacher prompt only)")
-    ap.add_argument("--input-scale", type=float, default=1.0,
+    ap.add_argument("--input-scale", type=float, default=None,
                     help="<1: shrink the render and enlarge it again with hard pixels before upload")
     ap.add_argument("--tag", default="", help="label added to output names, e.g. 'light'")
     ap.add_argument("--dry-run", action="store_true")
@@ -163,6 +163,8 @@ def main():
     bg = sc.get("input_background")
 
     images = [("render_color.png", png_bytes(src / "render_color.png", bg))]
+    if args.input_scale is None:  # teacher default from config, otherwise none
+        args.input_scale = sc.get("teacher_input_scale", 1.0) if args.prompt == "teacher" else 1.0
     if args.input_scale != 1.0:
         im0 = Image.open(io.BytesIO(images[0][1]))
         w0, h0 = im0.size

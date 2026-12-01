@@ -45,7 +45,8 @@ Goal: a zoomable "control map" of all of Thalwil for every candidate direction, 
 the exact frame lattice the teacher and student will later use. Method details:
 [docs/teacher-student.md](docs/teacher-student.md).
 
-- [ ] **Fix camera and resolution first** (Basel's lesson: changing them later means
+- [x] **Fix camera and resolution first** (2026-12-02: 2:1 dimetric, 26.565°, 0.345 m/px;
+      style `pixel_chunky_bright`; see decisions log) (Basel's lesson: changing them later means
       redrawing everything). Candidates: 30° elevation at 0.25 m/px (Basel, Toronto) vs. our
       26.565° (2:1) at 0.345 m/px. Render a test area in both before deciding.
 - [x] **Input quality check:** Stadt Zürich publishes a textured 3D mesh (3D-Mesh 2025,
@@ -60,9 +61,10 @@ the exact frame lattice the teacher and student will later use. Method details:
 - [ ] **Scene chunks:** split the scene into chunks (e.g. 500 m), terrain at 1 m,
       buildings/trees per chunk, assign each building to exactly one chunk. All chunks share
       one LV95 local origin for the whole municipality.
-- [ ] **Camera per direction:** pin azimuths in `config.yaml`:
-      grid-diagonal views ≈ 10° / 100° / 190° / 280° (diamond look) and
-      grid-aligned views ≈ 55° / 145° / 235° / 325° (front-on look).
+- [ ] **Camera per direction:** pin azimuths in `config.yaml`. Zürich (main direction
+      pinned 2026-12-02): grid-diagonal views 36° / 126° / 216° / 306° (diamond look) and
+      grid-aligned views 81° / 171° / 261° / 351° (front-on look). Thalwil would be
+      ≈ 10° / 100° / 190° / 280° and ≈ 55° / 145° / 235° / 325°.
 - [ ] **Frame lattice:** one global pixel lattice per direction; frames 1024×1024 at a
       768 px stride, moved by whole pixels only. Each frame gets colour, depth, edges,
       class mask and building-ID mask. Render deterministically (same frame = same bytes)
@@ -176,5 +178,9 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-11-30 | Gemini key via `x-goog-api-key` network secret | Bearer only works on the OpenAI-compatible endpoint |
 | 2026-12-01 | Corrections primarily in 3D (`overrides.yaml`), image redraws only for landmarks | multiple view directions |
 | 2026-12-02 | Teacher test on `zh_wollishofen` (mesh): GPT Image 2.6 (sunburst) with the technique-only prompt, 3 drawings | building-exact, no invented water, ≤ 1 px shift / ≈ 0.1 % zoom, hue kept (< 4°); style = flat illustration with outlines |
+| 2026-12-02 | Style `pixel_chunky_bright`; teacher input shrunk ×0.5 and re-enlarged | user choice after style tests; best alignment |
+| 2026-12-02 | Scale 0.345 m/px (1024 px ≈ 353 m) | user choice: more detail than 0.5 m/px, still chunky |
+| 2026-12-02 | Projection 2:1 dimetric (26.565°) | clean 2:1 stair-step lines for the pixel look |
+| 2026-12-02 | Main azimuth 36° for Zürich (other directions 36 + k·90°, 81 + k·90°) | 45° to the street grid, lake side; auto flipped on larger tiles |
 | 2026-12-02 | Start with Stadt Zürich (textured 3D mesh, CC0) instead of Thalwil | the mesh input matches Basel/London/Toronto; Thalwil has none |
 | 2026-12-01 | Adopt the teacher/student method (GPT Image 2.6 teacher → Qwen-Image-2.1-Turbo LoRA, joint latent per direction) | Basel/London/Toronto: consistent, seamless, ≈ $100 for a whole city; see docs/teacher-student.md |
