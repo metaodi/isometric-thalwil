@@ -22,6 +22,7 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
   - `python pipeline/stylize.py --tile TILE --tag TAG [--providers openai gemini] [--dry-run]`
   - `python pipeline/refine_building.py --tile TILE --egid EGID --photo PATH --source FILE --provider openai`
   - `python pipeline/make_compare.py` → `out/compare.html`
+  - Map area chunks: `python pipeline/chunks.py --area AREA [--list] [--only CHUNK ...]`
   - Stadt Zürich mesh: `python pipeline/mesh_index.py index|fetch --center E N` (or
     `fetch --area AREA [--dry-run]`), then
     `python pipeline/build_mesh_scene.py --center E N --name TILE` (instead of build_scene.py)

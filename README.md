@@ -93,6 +93,19 @@ python pipeline/mesh_index.py fetch --area wollishofen # mesh tiles, ~1.4 GB
 Files go into the shared `data/raw/<source>/` folders (already present files are skipped);
 `data/raw/manifests/<area>.json` and `<area>_mesh.json` list what belongs to the area.
 
+Then split the area into scene chunks and build one mesh scene per chunk:
+
+```bash
+python pipeline/chunks.py --area wollishofen --list     # grid + building registry
+python pipeline/chunks.py --area wollishofen            # all chunks (~40 s each)
+```
+
+Chunks are 500 m cells aligned in LV95 (`scene.chunks`), with one Blender origin for the
+whole area. Each building has one global ID and belongs to exactly one chunk; every mesh
+face lands in exactly one chunk. Output per chunk:
+`data/work/areas/<area>/chunks/<E>_<N>/scene.blend` (+ the usual tile files). The mesh
+height offset is pinned per area (`areas.<area>.height_offset_m`) so chunks match.
+
 To render another tile, pass a centre: `--center E N --name <tile>` (LV95). This works for
 `build_scene.py` and `render.py`. Example (the shore variant below):
 `--center 2685277 1238967 --name bahnhof_shore`.
@@ -333,6 +346,7 @@ Mention both in `--details` when the photo shows only the facades.
 config.yaml           all settings
 pipeline/common.py    config + tile geometry (LV95)
 pipeline/area.py      map area: quarter boundary − lake + edge band + lake strip
+pipeline/chunks.py    area → 500 m scene chunks, global building IDs, one mesh scene per chunk
 pipeline/fetch.py     STAC lookup + download
 pipeline/build_scene.py  data prep + Blender scene
 pipeline/render.py    orthographic renders + depth/edges/mask + occlusion stats

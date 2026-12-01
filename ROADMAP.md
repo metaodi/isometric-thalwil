@@ -68,9 +68,17 @@ only once the pilot map looks right; that run is roughly 20× the pilot.
       write one manifest per area (`data/raw/manifests/<area>.json`, `<area>_mesh.json`;
       tile runs write `tile_<name>.json`). `--dry-run` lists sizes first. Wollishofen:
       3.4 GB swisstopo (14 km tiles; LiDAR alone 2.1 GB) + 18 838 mesh tiles (1.36 GB).
-- [ ] **Scene chunks:** split the scene into chunks (e.g. 500 m), terrain at 1 m,
-      buildings/trees per chunk, assign each building to exactly one chunk. All chunks share
-      one LV95 local origin for the whole municipality.
+- [x] **Scene chunks** (2026-12-01): `pipeline/chunks.py`. 500 m cells aligned in LV95
+      (+ 75 m buffer), one origin per area (grid centre), global building IDs in
+      `data/work/areas/<area>/buildings.json`. Each building belongs to the chunk holding
+      its centroid; a chunk keeps the mesh faces of its own buildings plus all other faces
+      whose centroid is in its core, so every face is in exactly one chunk. Mesh height
+      offset pinned per area (no steps at chunk edges). Terrain is the mesh itself, so no
+      separate 1 m terrain. Wollishofen: 38 chunks, ~40 s each (~20 min, 5.5 GB in
+      `data/work`). Checked: neighbouring chunks share the frame and have no duplicate
+      faces. Edge chunks reach past the fetched data (DEM filled by nearest, mesh tiles
+      skipped) – harmless outside the render area, but the lattice must stay inside it.
+      Per-chunk offset estimates range 45–52 m in forest/lake chunks, so pinning is needed.
 - [ ] **Camera per direction:** pin azimuths in `config.yaml`. Zürich (main direction
       pinned 2026-12-02): grid-diagonal views 36° / 126° / 216° / 306° (diamond look) and
       grid-aligned views 81° / 171° / 261° / 351° (front-on look). Thalwil would be
@@ -190,6 +198,8 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-01 | Corrections primarily in 3D (`overrides.yaml`), image redraws only for landmarks | multiple view directions |
 | 2026-12-01 | Phase 1 pilot on Wollishofen (quarter 21), then the whole city | find lattice/chunk/stitch errors in minutes, not days; ≈ 1/20 of the city |
 | 2026-12-01 | Area boundary from Stadt Zürich quarters, lake cut out with VECTOR25 lakes; 150 m edge band, 300 m lake strip | quarter polygons include their lake share; band > frame overlap (≈ 88 m) |
+| 2026-12-01 | Scene chunks 500 m (+75 m buffer), building owned by the chunk of its centroid, faces split by owner/centroid | no duplicated or missing faces at chunk edges; buildings never cut |
+| 2026-12-01 | Mesh height offset pinned per area (Wollishofen 47.42 m) instead of estimated per chunk | per-chunk estimates differ by up to 0.1 m (noise), the geoid only ~5 cm |
 | 2026-12-02 | Teacher test on `zh_wollishofen` (mesh): GPT Image 2.6 (sunburst) with the technique-only prompt, 3 drawings | building-exact, no invented water, ≤ 1 px shift / ≈ 0.1 % zoom, hue kept (< 4°); style = flat illustration with outlines |
 | 2026-12-02 | Style `pixel_chunky_bright`; teacher input shrunk ×0.5 and re-enlarged | user choice after style tests; best alignment |
 | 2026-12-02 | Scale 0.345 m/px (1024 px ≈ 353 m) | user choice: more detail than 0.5 m/px, still chunky |

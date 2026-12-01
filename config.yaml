@@ -18,6 +18,10 @@ areas:
     quartiere: [21]        # Stadt Zürich statistical quarter numbers (qnr), or `all`
     edge_band_m: 150       # rendered context around the land (> frame overlap of ~88 m)
     lake_strip_m: 300      # lake in front of the shore (camera sits on the lake side)
+    # Mesh ellipsoid -> LN02 offset, one value for all chunks (no height steps at chunk
+    # edges). Median of the per-chunk estimates 47.39 / 47.42 / 47.49 m (2026-12-01);
+    # the geoid itself varies only ~5 cm across the quarter.
+    height_offset_m: 47.42
   stadt_zuerich:
     quartiere: all
     edge_band_m: 150
@@ -97,6 +101,14 @@ scene:
     - [0.86, 0.88, 0.90]
   seed: 42
   overrides_file: overrides.yaml   # per-building facade/roof colours (by EGID)
+  # Scene chunks for map areas (pipeline/chunks.py): square cells aligned to multiples
+  # of size_m in LV95; buffer_m of context (DEM, classes, mesh tiles) around each.
+  chunks: {size_m: 500, buffer_m: 75}
+  mesh:
+    veg_min_height_m: 2.0
+    # Ellipsoid -> LN02 offset of the mesh. null = estimate per tile/chunk (median of
+    # mesh-minus-DEM on ground faces). Pin one value per area so chunks match exactly.
+    height_offset_m: null
 
 render:
   resolution: 1024
