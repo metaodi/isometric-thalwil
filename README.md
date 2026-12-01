@@ -211,6 +211,23 @@ effect, so pixel size is better controlled by render resolution. `pixelate.py`
 (deterministic block + palette reduction) makes colours muddy: global median-cut palettes
 are dominated by greens and orange roofs turn brown. Not usable as is.
 
+### Scale test: 0.5 m/px (2026-12-02)
+
+`render.py --mpp 0.5 --azimuth 36` (new options `--mpp`, `--azimuth`, and `--size` on all tile
+scripts) on a larger tile (`zh_wollishofen_050`, 362 m core, 702 mesh tiles). Teacher:
+`pixel_chunky_bright` with `--input-scale 0.5`, 1 drawing.
+
+- Each pixel block now covers more ground, so houses read as small, simple pixel-art
+  houses. That's closer to the chunky low-res look than 0.345 m/px.
+- Simplification costs detail: small distinctive shapes become generic (the small orange
+  tower in the test area turned into a plain box), and windows are reduced to a pattern.
+- The frame now reaches the lake: harbour, piers and boats are kept, and the water is
+  drawn only where the render has water (the water sentence switched automatically).
+- Shift about 2 px (= 1 m), so this style misses the 1 px limit. A 1024 px frame covers
+  about 2× the area of 0.345 m/px, which halves the number of teacher and student frames.
+- The automatic azimuth flipped between 36° and 125.5° on the larger tile (near tie):
+  the camera must be pinned for a real map.
+
 ## Correcting buildings
 
 1. Find the building: `out/<tile>/<projection>/buildings.json` lists every visible building

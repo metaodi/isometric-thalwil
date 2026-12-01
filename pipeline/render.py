@@ -209,7 +209,10 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
     scene = bpy.context.scene
     rc = cfg["render"]
     res = rc["resolution"]
-    ortho_scale = tile.size * math.sqrt(2) * rc["frame_margin"]
+    if rc.get("metres_per_pixel"):  # fixed map scale (same for every tile)
+        ortho_scale = rc["metres_per_pixel"] * rc["resolution"]
+    else:  # frame the core tile
+        ortho_scale = tile.size * math.sqrt(2) * rc["frame_margin"]
     cam = setup_camera(bpy, scene, target, azimuth, elevation, ortho_scale, res)
     out_dir.mkdir(parents=True, exist_ok=True)
     px_m = ortho_scale / res
@@ -387,14 +390,23 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config")
     ap.add_argument("--center", nargs=2, type=float, metavar=("E", "N"))
+    ap.add_argument("--size", type=float, help="override tile size in m (core, without buffer)")
     ap.add_argument("--name")
     ap.add_argument("--only", nargs="*", help="subset of projections")
+    ap.add_argument("--azimuth", type=float, help="camera azimuth in deg (overrides render.azimuth_deg)")
+    ap.add_argument("--mpp", type=float, help="metres per pixel (overrides render.metres_per_pixel)")
     args = ap.parse_args()
     cfg = load_config(args.config)
     if args.center:
         cfg["tile"]["center_lv95"] = args.center
+    if args.size:
+        cfg["tile"]["size_m"] = args.size
     if args.name:
         cfg["tile"]["name"] = args.name
+    if args.mpp:
+        cfg["render"]["metres_per_pixel"] = args.mpp
+    if args.azimuth is not None:
+        cfg["render"]["azimuth_deg"] = args.azimuth
     tile = tile_from_config(cfg)
     tname = cfg["tile"]["name"]
     work = cfg["paths"]["work"] / tname

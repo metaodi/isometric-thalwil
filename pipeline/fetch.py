@@ -83,11 +83,14 @@ def main() -> None:
     ap.add_argument("--config")
     ap.add_argument("--only", nargs="*", help="subset of sources to fetch")
     ap.add_argument("--center", nargs=2, type=float, metavar=("E", "N"), help="override tile centre (LV95)")
+    ap.add_argument("--size", type=float, help="override tile size in m (core, without buffer)")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
     if args.center:
         cfg["tile"]["center_lv95"] = args.center
+    if args.size:
+        cfg["tile"]["size_m"] = args.size
     tile = tile_from_config(cfg)
     bbox = tile.ext_wgs84()
     print(f"tile centre LV95 E={tile.cx} N={tile.cy}; extent {tile.ext}")

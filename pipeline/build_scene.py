@@ -554,12 +554,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config")
     ap.add_argument("--center", nargs=2, type=float, metavar=("E", "N"), help="override tile centre (LV95)")
+    ap.add_argument("--size", type=float, help="override tile size in m (core, without buffer)")
     ap.add_argument("--name", help="override tile name")
     ap.add_argument("--skip-prepare", action="store_true")
     args = ap.parse_args()
     cfg = load_config(args.config)
     if args.center:
         cfg["tile"]["center_lv95"] = args.center
+    if args.size:
+        cfg["tile"]["size_m"] = args.size
     if args.name:
         cfg["tile"]["name"] = args.name
     tile = tile_from_config(cfg)

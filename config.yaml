@@ -93,6 +93,8 @@ render:
     isometric: {elevation_deg: 35.264}   # atan(1/sqrt 2): true isometric
   # Ortho scale = projected width of the core tile (size*sqrt2) * margin
   frame_margin: 1.0
+  # Fixed map scale in metres per pixel. null = frame the core tile (size*sqrt2 across).
+  metres_per_pixel: null
   # Sun relative to the camera azimuth: +40 deg = from the screen's upper left, so
   # left-facing facades are lit and right-facing ones darker (classic city-builder
   # look). Use `azimuth_deg` instead for an absolute direction. Note: the DOP has

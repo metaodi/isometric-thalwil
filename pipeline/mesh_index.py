@@ -160,6 +160,7 @@ def main():
     ap.add_argument("cmd", choices=["index", "fetch"])
     ap.add_argument("--config")
     ap.add_argument("--center", nargs=2, type=float, metavar=("E", "N"))
+    ap.add_argument("--size", type=float, help="override tile size in m (core, without buffer)")
     ap.add_argument("--level", type=int)
     args = ap.parse_args()
     cfg = load_config(args.config)
@@ -170,6 +171,8 @@ def main():
         return
     if args.center:
         cfg["tile"]["center_lv95"] = args.center
+    if args.size:
+        cfg["tile"]["size_m"] = args.size
     tile = tile_from_config(cfg)
     index = json.loads((root / "index.json").read_text())
     level = args.level if args.level is not None else mcfg["level"]
