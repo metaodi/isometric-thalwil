@@ -191,6 +191,26 @@ connection reset). Each call is ~45 s, 1,217 input / 1,756 output tokens.
 - The style is a flat illustration with dark outlines, close to Basel, less blocky than
   classic pixel art.
 
+### Style presets (2026-12-02)
+
+Style presets live in `config.yaml → stylize.styles`; the fixed fidelity rules live in
+`stylize.prompts.fidelity`. Run with `--prompt teacher --style NAME`. Presets describe
+technique only, with no scene content and no game or brand names.
+
+| preset | result (GPT Image 2.6, 1 drawing each, Wollishofen) |
+|---|---|
+| `illustration` | flat colours, thin outlines; shift 0.8–1.0 px |
+| `pixel_chunky` | blocky pixel art with bold outlines (Habbo-like); shift ~2 px |
+| `pixel_chunky_coarse` | asks for 4×4 px blocks; the model barely goes coarser than `pixel_chunky` |
+| `pixel_chunky_bright` | brighter, coloured outlines; but it invented a small emblem on a facade and shifted some hues |
+| `pixel_chunky` + `--input-scale 0.5` | render shrunk and re-enlarged with hard pixels before upload: same look, best alignment (0.8 px) |
+| `retro_dither` / `flat_minimal` | dithered 90s look / pastel without outlines |
+
+The model draws at its own pixel size (about 3–4 px); asking for bigger blocks has little
+effect, so pixel size is better controlled by render resolution. `pixelate.py`
+(deterministic block + palette reduction) makes colours muddy: global median-cut palettes
+are dominated by greens and orange roofs turn brown. Not usable as is.
+
 ## Correcting buildings
 
 1. Find the building: `out/<tile>/<projection>/buildings.json` lists every visible building

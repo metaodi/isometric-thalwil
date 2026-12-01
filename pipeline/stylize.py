@@ -48,6 +48,12 @@ def png_bytes(path: Path, background=None) -> bytes:
     return buf.getvalue()
 
 
+def png_bytes_im(im: Image.Image) -> bytes:
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
 def resolve(available: list[str], mcfg: dict, provider: str) -> str:
     if mcfg.get("model"):
         if mcfg["model"] not in available:
@@ -142,6 +148,8 @@ def main():
     ap.add_argument("--prompt", choices=["default", "teacher"], default="default",
                     help="'teacher': technique-only prompt, render only, per-frame water sentence")
     ap.add_argument("--style", help="style preset from config stylize.styles (teacher prompt only)")
+    ap.add_argument("--input-scale", type=float, default=1.0,
+                    help="<1: shrink the render and enlarge it again with hard pixels before upload")
     ap.add_argument("--tag", default="", help="label added to output names, e.g. 'light'")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -155,6 +163,11 @@ def main():
     bg = sc.get("input_background")
 
     images = [("render_color.png", png_bytes(src / "render_color.png", bg))]
+    if args.input_scale != 1.0:
+        im0 = Image.open(io.BytesIO(images[0][1]))
+        w0, h0 = im0.size
+        small = im0.resize((round(w0 * args.input_scale), round(h0 * args.input_scale)), Image.LANCZOS)
+        images[0] = ("render_color.png", png_bytes_im(small.resize((w0, h0), Image.NEAREST)))
     if args.prompt == "default":
         images += [(f, png_bytes(src / f)) for f in sc.get("extra_inputs", []) if (src / f).exists()]
     tag = f"_{args.tag}" if args.tag else ""
@@ -196,7 +209,7 @@ def main():
             t0 = time.time()
             rec = dict(ts=datetime.now(timezone.utc).isoformat(), tile=tile, projection=args.projection,
                        provider=prov, model=model, sample=i, tag=args.tag, prompt=prompt,
-                       prompt_profile=args.prompt,
+                       prompt_profile=args.prompt, input_scale=args.input_scale,
                        style=(args.style or sc.get("default_style")) if args.prompt == "teacher" else None,
                        background=bg,
                        inputs=[f for f, _ in images])

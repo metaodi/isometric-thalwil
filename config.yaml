@@ -147,6 +147,23 @@ stylize:
       highlight and one shadow tone per surface, a small cheerful palette of about 32
       colours, no gradients, no anti-aliasing, no blur, no soft shading. Roof and wall
       edges follow clean 2:1 stair-step pixel lines.
+    pixel_chunky_coarse: >-
+      Drawing style: very coarse, hard-edged low-resolution pixel art. Draw on a coarse
+      pixel grid where every visible pixel is a square block of about 4 by 4 image pixels.
+      One-pixel dark outlines around every object and roof edge, flat fills with exactly
+      one highlight and one shadow tone per surface, a small palette of about 24 colours,
+      no gradients, no anti-aliasing, no blur. Small details such as windows, chimneys
+      and railings become single pixels or short pixel rows. Edges follow clean 2:1
+      stair-step pixel lines.
+    pixel_chunky_bright: >-
+      Drawing style: cheerful, bright low-resolution pixel art. Draw on a coarse pixel
+      grid where every visible pixel is a square block of about 3 by 3 image pixels.
+      Outlines are one pixel wide and use a darker shade of the neighbouring colour
+      instead of black. Strong light direction: wall faces turned to the left are clearly
+      lighter, wall faces turned to the right clearly darker, roofs lightest. Clean,
+      saturated but soft palette of about 32 colours, flat fills, no gradients, no
+      anti-aliasing, no blur. Windows are simple 1 by 2 pixel blocks in a regular grid.
+      Edges follow clean 2:1 stair-step pixel lines.
     retro_dither: >-
       Drawing style: 1990s 256-colour pixel art with a muted, slightly earthy palette.
       Visible pixels about 2 by 2 image pixels, ordered dithering instead of gradients for
