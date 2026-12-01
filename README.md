@@ -61,7 +61,7 @@ requests, without installing `bpy`. There is no deploy step.
 
 | step | command | output |
 |---|---|---|
-| 1 fetch | `python pipeline/fetch.py` | `data/raw/<source>/…`, `data/raw/manifest.json` |
+| 1 fetch | `python pipeline/fetch.py` | `data/raw/<source>/…`, `data/raw/manifests/tile_<tile>.json` |
 | 2 scene | `python pipeline/build_scene.py` | `data/work/<tile>/scene.blend` + intermediates |
 | 3 render | `python pipeline/render.py` | `out/<tile>/<projection>/render_*.png`, `camera.json` |
 | 4 stylize | `python pipeline/stylize.py --tile bahnhof --projection dimetric` | `out/<tile>/<proj>/stylized/*.png`, `out/runs.jsonl` |
@@ -83,6 +83,15 @@ render from `areas.<name>` in `config.yaml`: Stadt Zürich statistical quarters 
 the lake (VECTOR25 lakes, geo.admin), plus an edge band and a lake strip in front of the
 shore. Output: `data/work/areas/<name>/area.geojson` (boundary, land, render_area),
 `area.json` and `preview.png`. The pilot is Wollishofen (4.3 km² land, 6.2 km² render area).
+Then fetch the data for the whole area (check sizes with `--dry-run` first):
+
+```bash
+python pipeline/fetch.py --area wollishofen            # swisstopo, ~3.4 GB
+python pipeline/mesh_index.py fetch --area wollishofen # mesh tiles, ~1.4 GB
+```
+
+Files go into the shared `data/raw/<source>/` folders (already present files are skipped);
+`data/raw/manifests/<area>.json` and `<area>_mesh.json` list what belongs to the area.
 
 To render another tile, pass a centre: `--center E N --name <tile>` (LV95). This works for
 `build_scene.py` and `render.py`. Example (the shore variant below):

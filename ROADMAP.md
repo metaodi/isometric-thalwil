@@ -63,9 +63,11 @@ only once the pilot map looks right; that run is roughly 20× the pilot.
       swissBOUNDARIES3D: the quarters split the lake between the shore quarters, so the lake
       is cut out with VECTOR25 lakes (geo.admin). Render area = land + 150 m edge band +
       300 m lake strip. Output `data/work/areas/<name>/area.geojson` + `preview.png`.
-- [ ] **Fetch:** extend `fetch.py` to take a polygon/bbox from the boundary instead of a tile
-      centre; one manifest per area (the current single `manifest.json` gets overwritten).
-      Expect ~3 GB raw data → best done in a local environment.
+- [x] **Fetch** (2026-12-01): `fetch.py --area NAME` and `mesh_index.py fetch --area NAME`
+      take the render area from `area.py`, keep only items/tiles touching the polygon, and
+      write one manifest per area (`data/raw/manifests/<area>.json`, `<area>_mesh.json`;
+      tile runs write `tile_<name>.json`). `--dry-run` lists sizes first. Wollishofen:
+      3.4 GB swisstopo (14 km tiles; LiDAR alone 2.1 GB) + 18 838 mesh tiles (1.36 GB).
 - [ ] **Scene chunks:** split the scene into chunks (e.g. 500 m), terrain at 1 m,
       buildings/trees per chunk, assign each building to exactly one chunk. All chunks share
       one LV95 local origin for the whole municipality.

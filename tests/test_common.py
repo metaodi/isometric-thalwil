@@ -2,7 +2,14 @@
 
 import pytest
 
-from common import Tile, tile_from_config, wgs84_to_lv95, write_json
+from common import (
+    Tile,
+    bbox_lv95_to_wgs84,
+    bbox_wgs84_to_lv95,
+    tile_from_config,
+    wgs84_to_lv95,
+    write_json,
+)
 
 
 def test_core_and_ext_extents():
@@ -35,3 +42,11 @@ def test_write_json_creates_parents(tmp_path):
     path = tmp_path / "a" / "b.json"
     write_json(path, {"x": 1})
     assert path.read_text() == '{\n  "x": 1\n}'
+
+
+def test_bbox_conversions_enclose_the_input():
+    bbox = (2_682_000.0, 1_243_000.0, 2_683_000.0, 1_244_000.0)
+    back = bbox_wgs84_to_lv95(bbox_lv95_to_wgs84(bbox))
+    assert back[0] <= bbox[0] and back[1] <= bbox[1]
+    assert back[2] >= bbox[2] and back[3] >= bbox[3]
+    assert back == pytest.approx(bbox, abs=20)  # only slightly larger

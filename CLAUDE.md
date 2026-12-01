@@ -16,13 +16,14 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
   (`package = false`), so don't add a `src/` layout or entry points without asking.
 - Run everything from the repo root with the venv active:
   - `python pipeline/area.py [--name AREA]` (Phase 1 area: boundary, edge band, lake strip)
-  - `python pipeline/fetch.py [--center E N]`
+  - `python pipeline/fetch.py [--center E N | --area AREA] [--dry-run]`
   - `python pipeline/build_scene.py [--center E N --name TILE] [--skip-prepare]`
   - `python pipeline/render.py [--center E N --name TILE] [--only dimetric]`
   - `python pipeline/stylize.py --tile TILE --tag TAG [--providers openai gemini] [--dry-run]`
   - `python pipeline/refine_building.py --tile TILE --egid EGID --photo PATH --source FILE --provider openai`
   - `python pipeline/make_compare.py` → `out/compare.html`
-  - Stadt Zürich mesh: `python pipeline/mesh_index.py index|fetch --center E N`, then
+  - Stadt Zürich mesh: `python pipeline/mesh_index.py index|fetch --center E N` (or
+    `fetch --area AREA [--dry-run]`), then
     `python pipeline/build_mesh_scene.py --center E N --name TILE` (instead of build_scene.py)
 - After editing `overrides.yaml`: run `build_scene.py --skip-prepare`, then `render.py`.
 - Before committing code: `uv run black .`, `uv run ruff check --fix .`, `uv run pytest`
