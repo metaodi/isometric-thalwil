@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from stitch import (
     building_stats,
@@ -77,3 +78,12 @@ def test_half_rgba_has_no_dark_fringe():
 def test_half_nearest_keeps_exact_values():
     a = np.arange(16, dtype=np.uint8).reshape(4, 4)
     assert (half_nearest(a) == [[0, 2], [8, 10]]).all()
+
+
+def test_depth_metres():
+    from stitch import depth_metres
+
+    v = np.array([[0, 1, 20]], np.uint16)
+    d = depth_metres(v, 4462.0, 0.05)
+    assert np.isnan(d[0, 0])
+    assert d[0, 1] == pytest.approx(4462.05) and d[0, 2] == pytest.approx(4463.0)

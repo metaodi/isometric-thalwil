@@ -115,8 +115,10 @@ python pipeline/frames.py --area wollishofen --azimuth 36          # all frames 
 ```
 
 Output: `out/<area>/dimetric_az<AAA>/frames/<id>/` with colour, mask, mask ids, depth,
-`render_depth_cm.png` (depth in 5 cm steps from the shared camera plane), edges, global
-building ids and `frame.json` (camera, chunks, SHA-256 per image). Existing frames are
+`render_depth_cm.png` (depth behind the lattice plane = `depth_base_m` + value × 5 cm,
+0 = nothing), edges, global building ids and `frame.json` (camera, chunks, depth base,
+SHA-256 per image). Cameras sit `render.lattice.camera_distance_m` in front of the
+lattice plane; every frame checks that its chunks lie inside the clip range. Existing frames are
 skipped; rendering is deterministic, so a re-render gives the same bytes. Long runs can be
 split: `--limit 20` renders the next 20 missing frames.
 
@@ -128,7 +130,7 @@ python -m http.server 8765 --directory out                 # then open /wollisho
 ```
 
 Output: `out/<area>/dimetric_az<AAA>/mosaic/` (colour, mask, class ids, building ids, edges,
-depth_cm, `buildings.json`, `preview.jpg`), `tiles/{colour,mask}/{z}/{x}/{y}.webp` (XYZ for
+`depth_m.tif` (float32, metres behind the lattice plane), `buildings.json`, `preview.jpg`), `tiles/{colour,mask}/{z}/{x}/{y}.webp` (XYZ for
 Leaflet `CRS.Simple`, aligned to the global lattice, `render.tiles`) and
 `out/<area>/viewer.html` with a switch for every stitched direction. Each pixel comes from
 the frame whose centre is nearest.

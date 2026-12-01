@@ -8,9 +8,13 @@
 * Frames: every lattice window that sees the render area (area polygon between the
   lowest ground and the highest ground + building margin). Each frame lists the chunks
   whose extent it can see; only those are loaded.
+* Cameras sit `camera_distance_m` in front of the lattice plane (through the lattice
+  origin, normal to the view) and clip at twice that; every frame checks that all its
+  chunks lie inside the clip range (a too short distance silently cut off the far side).
 * Per frame (out/<area>/<projection>_az<AAA>/frames/<id>/): render_color.png, mask,
   mask ids, depth (per-frame normalised, as for single tiles), render_depth_cm.png
-  (16-bit, view depth from the camera plane in 5 cm steps, comparable across frames),
+  (16-bit, 0 = nothing; depth behind the lattice plane = depth_base_m + value * 5 cm,
+  depth_base_m in frame.json, so values are comparable across frames),
   edges, building ids (global IDs) + buildings.json, and frame.json with the camera
   and a SHA-256 checksum of every image. Rendering is deterministic (fixed seed).
 * Existing frames are skipped unless --force; lattice.json lists all frames.
@@ -32,14 +36,16 @@ sys.path.insert(0, str(Path(__file__).parent))
 from common import load_area, load_config, write_json  # noqa: E402
 from lattice import (  # noqa: E402
     View,
+    box_corners,
     box_px_bounds,
+    clip_range_ok,
     frame_id,
     frame_window,
     frames_for_region,
     screen_region,
 )
 
-DEPTH_STEP_M = 0.05  # render_depth_cm.png: value * 5 cm = depth from the camera plane
+DEPTH_STEP_M = 0.05  # render_depth_cm.png: depth_base_m + value * 5 cm behind the plane
 
 
 def sha256(path: Path) -> str:
@@ -62,6 +68,8 @@ def plan_lattice(cfg: dict, area_name: str, azimuth: float) -> dict:
         info = json.loads(info_path.read_text())
         c["zmin"], c["zmax"] = info["dem_min"], info["dem_max"] + margin
         c["px_bounds"] = box_px_bounds(view, c["ext"], c["zmin"], c["zmax"])
+        off = view.plane_offset(box_corners(c["ext"], c["zmin"], c["zmax"]))
+        c["offset"] = (float(off.min()), float(off.max()))
         zlo.append(info["dem_min"])
         zhi.append(info["dem_max"])
     area = load_area(cfg, area_name)
@@ -71,14 +79,28 @@ def plan_lattice(cfg: dict, area_name: str, azimuth: float) -> dict:
     for r, c in frames_for_region(region, fp, st):
         win = frame_window(r, c, fp, st)
         need = [
-            ch["name"]
+            ch
             for ch in chunks["chunks"]
             if ch["px_bounds"][0] < win[2]
             and ch["px_bounds"][2] > win[0]
             and ch["px_bounds"][1] < win[3]
             and ch["px_bounds"][3] > win[1]
         ]
-        frames.append(dict(id=frame_id(r, c), r=r, c=c, window_px=win, chunks=need))
+        if not need:  # the area polygon reaches in, but no chunk geometry does
+            continue
+        frames.append(
+            dict(
+                id=frame_id(r, c),
+                r=r,
+                c=c,
+                window_px=win,
+                chunks=[ch["name"] for ch in need],
+                plane_offset_m=[
+                    round(min(ch["offset"][0] for ch in need), 1),
+                    round(max(ch["offset"][1] for ch in need), 1),
+                ],
+            )
+        )
     return dict(
         area=area_name,
         azimuth_deg=azimuth,
@@ -133,8 +155,13 @@ def render_frame(bpy, cfg, plan, frame, out_dir: Path, registry: dict, class_png
     cam_data = bpy.data.cameras.get("framecam") or bpy.data.cameras.new("framecam")
     cam_data.type = "ORTHO"
     cam_data.ortho_scale = fp * view.mpp
-    cam_data.clip_start = 1.0
-    cam_data.clip_end = 2 * lc["camera_distance_m"]
+    dist = lc["camera_distance_m"]
+    cam_data.clip_start, cam_data.clip_end = 1.0, 2.0 * dist
+    if not clip_range_ok(frame["plane_offset_m"], dist, 1.0, 2.0 * dist):
+        raise SystemExit(
+            f"frame {frame['id']}: chunks at plane offsets {frame['plane_offset_m']} m fall "
+            f"outside the clip range – raise render.lattice.camera_distance_m ({dist})"
+        )
     cam = bpy.data.objects.get("framecam") or bpy.data.objects.new("framecam", cam_data)
     if cam.name not in scene.collection.objects:
         scene.collection.objects.link(cam)
@@ -152,20 +179,27 @@ def render_frame(bpy, cfg, plan, frame, out_dir: Path, registry: dict, class_png
     color = out_dir / "render_color.png"
     Image.open(color).copy().save(color)
     r = write_pass_images(passes, out_dir, view.mpp, registry)
-    # depth from the shared camera plane, fixed 5 cm steps (0 = nothing)
-    dcm = np.where(r["alpha"] > 0.5, np.rint(r["depth"] / DEPTH_STEP_M), 0)
-    Image.fromarray(np.clip(dcm, 0, 65535).astype(np.uint16)).save(out_dir / "render_depth_cm.png")
+    # depth behind the lattice plane: whole-metre base per frame + 5 cm steps (0 = nothing)
+    valid = r["alpha"] > 0.5
+    behind = r["depth"] - dist
+    base = float(np.floor(behind[valid].min()) - 1) if valid.any() else 0.0
+    dcm = np.where(valid, np.rint((behind - base) / DEPTH_STEP_M), 0)
+    if dcm.max() > 65535:
+        raise SystemExit(f"frame {frame['id']}: depth range exceeds 16 bit at 5 cm steps")
+    Image.fromarray(dcm.astype(np.uint16)).save(out_dir / "render_depth_cm.png")
     files = sorted(out_dir.glob("render_*.png")) + [out_dir / "buildings.json"]
     write_json(
         out_dir / "frame.json",
         dict(
-            **{k: frame[k] for k in ("id", "r", "c", "window_px", "chunks")},
+            **{k: frame[k] for k in ("id", "r", "c", "window_px", "chunks", "plane_offset_m")},
             area=plan["area"],
             azimuth_deg=plan["azimuth_deg"],
             elevation_deg=plan["elevation_deg"],
             metres_per_pixel=view.mpp,
             camera_target_lv95=[float(v) for v in p],
             camera_location_lv95=[float(loc[0] + ox), float(loc[1] + oy), float(loc[2])],
+            camera_distance_m=dist,
+            depth_base_m=base,
             depth_step_m=DEPTH_STEP_M,
             visible_fraction=round(float((r["alpha"] > 0.5).mean()), 4),
             render_seconds=round(time.time() - t0, 1),

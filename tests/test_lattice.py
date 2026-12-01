@@ -69,3 +69,32 @@ def test_box_px_bounds_contains_projected_corners():
     c0, r0, c1, r1 = box_px_bounds(v, (2682000, 1243000, 2682500, 1243500), 400, 470)
     cr = v.project([[2682250, 1243250, 430]])[0]
     assert c0 < cr[0] < c1 and r0 < cr[1] < r1
+
+
+def test_plane_offset_grows_away_from_camera():
+    from lattice import View
+
+    view = View(36, 30, 0.345, (2683000, 1247000))
+    o = view.origin
+    near = o + view.d * 100  # towards the camera
+    far = o - view.d * 250
+    assert view.plane_offset([o, near, far]) == pytest.approx([0, -100, 250])
+    # points beside the view axis (on the plane) have offset 0
+    side = o + view.right * 500 + view.up * 300
+    assert view.plane_offset(side)[0] == pytest.approx(0, abs=1e-9)
+
+
+def test_clip_range_ok():
+    from lattice import clip_range_ok
+
+    assert clip_range_ok([-900, 4500], 20000, 1, 40000)
+    assert not clip_range_ok([462, 4490], 3000, 1, 6000)  # the 2026-12-01 bug
+    assert not clip_range_ok([-5000, 0], 3000, 1, 6000)  # behind the camera
+
+
+def test_box_corners():
+    from lattice import box_corners
+
+    c = box_corners([0, 0, 2, 3], 10, 20)
+    assert c.shape == (8, 3)
+    assert c.min(0).tolist() == [0, 0, 10] and c.max(0).tolist() == [2, 3, 20]

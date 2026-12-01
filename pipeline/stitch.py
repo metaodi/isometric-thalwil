@@ -5,7 +5,8 @@
 * Mosaic: every pixel comes from the frame whose centre is nearest (frames are painted
   whole first, then their centre crops of `stride_px` over them), so no pixel is taken
   from a frame's outer half-overlap. Passes: colour, class mask, class ids, building ids,
-  edges and render_depth_cm (the per-frame normalised depth is not comparable, skipped).
+  edges, and depth_m.tif (float32, metres behind the lattice plane, NaN = nothing; from
+  render_depth_cm + depth_base_m; the per-frame normalised depth is skipped).
 * Output: out/<area>/dimetric_az<AAA>/mosaic/<pass>.png, mosaic.json (lattice pixel
   window of the mosaic), buildings.json (global building ids with EGID, pixel count and
   bbox in lattice pixels), preview.jpg.
@@ -38,9 +39,25 @@ PASSES = {  # frame file -> mosaic file
     "render_mask_ids.png": "mask_ids.png",
     "render_building_ids.png": "building_ids.png",
     "render_edges.png": "edges.png",
-    "render_depth_cm.png": "depth_cm.png",
+    "render_depth_cm.png": "depth_m.tif",
 }
-EMPTY = {"render_edges.png": 255}  # fill value outside all frames (default 0)
+EMPTY = {"render_edges.png": 255, "render_depth_cm.png": np.nan}  # default fill 0
+
+
+def load_pass(frame_dir: Path, name: str) -> np.ndarray:
+    """One pass of a frame; depth becomes float32 metres behind the lattice plane."""
+    a = np.asarray(Image.open(frame_dir / name))
+    if name != "render_depth_cm.png":
+        return a
+    fj = json.loads((frame_dir / "frame.json").read_text())
+    if "depth_base_m" not in fj:
+        raise SystemExit(f"{frame_dir.name}: old depth encoding – re-render the frame")
+    return depth_metres(a, fj["depth_base_m"], fj["depth_step_m"])
+
+
+def depth_metres(v: np.ndarray, base: float, step: float) -> np.ndarray:
+    """render_depth_cm values -> metres behind the lattice plane (NaN where 0)."""
+    return np.where(v > 0, base + v.astype(np.float64) * step, np.nan).astype(np.float32)
 
 
 # --------------------------------------------------------------------------- mosaic
@@ -63,7 +80,7 @@ def paint_plan(windows: list[list[int]], frame_px: int, stride_px: int) -> list[
 def stitch(frames: list[dict], fdir: Path, frame_px: int, stride_px: int, name: str):
     """Mosaic of one pass; returns (array, window)."""
     win = mosaic_window([f["window_px"] for f in frames])
-    probe = np.asarray(Image.open(fdir / frames[0]["id"] / name))
+    probe = load_pass(fdir / frames[0]["id"], name)
     shape = (win[3] - win[1], win[2] - win[0]) + probe.shape[2:]
     out = np.full(shape, EMPTY.get(name, 0), probe.dtype)
     cache: dict[int, np.ndarray] = {}
@@ -72,7 +89,7 @@ def stitch(frames: list[dict], fdir: Path, frame_px: int, stride_px: int, name: 
     ):
         if i not in cache:
             cache.clear()  # ops for one frame are not adjacent; keep memory flat
-            cache[i] = np.asarray(Image.open(fdir / frames[i]["id"] / name))
+            cache[i] = load_pass(fdir / frames[i]["id"], name)
         out[dy0 - win[1] : dy1 - win[1], dx0 - win[0] : dx1 - win[0]] = cache[i][sy0:sy1, sx0:sx1]
     return out, win
 
@@ -214,7 +231,10 @@ def main() -> None:
     arrays = {}
     for src, dst in PASSES.items():
         a, win = stitch(frames, fdir, fp, st, src)
-        Image.fromarray(a).save(mdir / dst)
+        if dst.endswith(".tif"):
+            Image.fromarray(a).save(mdir / dst, compression="tiff_deflate")
+        else:
+            Image.fromarray(a).save(mdir / dst)
         arrays[dst] = a
         log(f"{dst}: {a.shape[1]} x {a.shape[0]} px")
 

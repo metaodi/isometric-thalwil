@@ -50,6 +50,14 @@ class View:
         t = (np.asarray(z, float).reshape(-1, 1) - p0[:, 2:3]) / self.v[2]
         return p0 + t * self.v + self.origin
 
+    def plane_offset(self, p) -> np.ndarray:
+        """Distance of world points (N, 3) behind the lattice plane (the plane through the
+        origin at height 0, normal to the view), measured along the viewing direction.
+        A frame camera `distance` in front of the plane sees a point at view depth
+        distance + offset."""
+        q = np.atleast_2d(np.asarray(p, float)) - self.origin
+        return q @ self.v
+
     def camera_point(self, colrow) -> np.ndarray:
         """Point on the camera plane (through the origin, normal to the view) that looks at
         the given global pixel position (LV95)."""
@@ -92,9 +100,20 @@ def frame_id(r: int, c: int) -> str:
     return f"r{r:+04d}_c{c:+04d}"
 
 
+def box_corners(ext, zmin: float, zmax: float) -> np.ndarray:
+    """The 8 corners (LV95) of a plan box [x0, y0, x1, y1] between two heights."""
+    x0, y0, x1, y1 = ext
+    return np.array([(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (zmin, zmax)], float)
+
+
 def box_px_bounds(view: View, ext, zmin: float, zmax: float):
     """Lattice bbox (col0, row0, col1, row1) of a plan box between two heights."""
-    x0, y0, x1, y1 = ext
-    pts = [(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (zmin, zmax)]
-    cr = view.project(pts)
+    cr = view.project(box_corners(ext, zmin, zmax))
     return (*cr.min(0), *cr.max(0))
+
+
+def clip_range_ok(offsets, distance: float, clip_start: float, clip_end: float) -> bool:
+    """True if points at these plane offsets lie inside the camera's clip range when
+    the camera sits `distance` in front of the lattice plane."""
+    o = np.asarray(offsets, float)
+    return bool(distance + o.min() > clip_start and distance + o.max() < clip_end)

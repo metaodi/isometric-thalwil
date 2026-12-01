@@ -92,8 +92,9 @@ only once the pilot map looks right; that run is roughly 20× the pilot.
       Done 2026-12-01: `pipeline/lattice.py` (geometry, matches Blender's camera to the
       pixel) and `pipeline/frames.py` (`--list`, render, checksums in `frame.json`).
       Lattice origin fixed in LV95 for all areas (`render.lattice.origin_lv95`), so pilot
-      frames stay valid for the whole city. Extra pass `render_depth_cm.png`: depth from
-      one shared camera plane in 5 cm steps, comparable across frames. Wollishofen at
+      frames stay valid for the whole city. Extra pass `render_depth_cm.png`: depth behind
+      the lattice plane in 5 cm steps over a whole-metre base per frame (`depth_base_m`),
+      comparable across frames. Wollishofen at
       36°: 82 frames, 2–11 chunks each. Test on 3 neighbouring frames: depth and building
       IDs identical in the 256 px overlaps, class ids differ on 0.05 % (edge pixels),
       colour by ~1/255 (denoiser); a repeat render is byte-identical. ~3.5 min per frame
@@ -103,18 +104,26 @@ only once the pilot map looks right; that run is roughly 20× the pilot.
 - [x] **Stitch** colour / mask / building-ID / edges into one large image per direction;
       build a tile pyramid (512 px WebP) and a minimal viewer with a direction switcher.
       Done 2026-12-01: `pipeline/stitch.py` → `mosaic/` (colour, mask, class ids, building
-      ids, edges, depth_cm, `buildings.json` with EGID/pixels/bbox in lattice pixels,
+      ids, edges, `depth_m.tif`, `buildings.json` with EGID/pixels/bbox in lattice pixels,
       preview), XYZ tiles `tiles/{colour,mask}/` aligned to the global lattice (native
       zoom 7, so pilot tiles stay valid for the city), `out/<area>/viewer.html` (Leaflet,
       direction + layer switch, © swisstopo). Each pixel comes from the nearest frame
       centre. Wollishofen 36°: 10240×7168 px, 2641 buildings, 334 tiles (11 MB), ~1.5 min.
       Seam check: colour jump across stitch lines / elsewhere = 0.92 (horizontal), 0.99
-      (vertical), i.e. no visible seams. Found: 24 of 82 frames are (almost) empty
-      (< 1 % visible, ~1.4 h of render time) – frame selection uses the whole area's DEM
-      range + 80 m; tighten before the other directions (see stats item).
-- [ ] **Per-direction stats:** occlusion share (roads, ground), number of frames. First
-      tighten frame selection (24/82 empty frames at 36°): e.g. per-chunk height range or
-      a cheap 1-sample alpha pre-pass per frame, skip frames that see nothing.
+      (vertical), i.e. no visible seams.
+      **Clipping bug found by the stitch:** 24 of 82 frames came out empty although the
+      area reaches into them. Cameras sat 3000 m in front of the lattice plane and clipped
+      at 6000 m, so everything > 3 km behind the origin (SW Wollishofen at 36°: up to
+      4.5 km) was cut off; `render_depth_cm` also saturated (camera depth > 3277 m).
+      Fixed: `camera_distance_m` 20 km, per-frame check that all chunks lie inside the
+      clip range, depth relative to the lattice plane with a per-frame base. Test on 3
+      frames: the two formerly empty ones now show 40 % / 100 % content; in the overlaps
+      building ids match except 0.02 %, depth matches to the 5 cm step except 0.03–0.05 %
+      (silhouette pixels); 2–4 % differ by one 5 cm step (float32 at 20 km ≈ 2 mm).
+      The 36° frames have to be re-rendered and re-stitched (numbers above are from the
+      clipped run; old frames kept in `frames_clipped_3km/` until then).
+- [ ] **Per-direction stats:** occlusion share (roads, ground), number of frames; check
+      after the re-render whether frames remain that see nothing.
 
 **Review gate 1:** look at the plain maps. Decide: 4 or 8 directions, elevation,
 resolution, input source. After this gate these are frozen.
@@ -230,6 +239,7 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-02 | Scale 0.345 m/px (1024 px ≈ 353 m) | user choice: more detail than 0.5 m/px, still chunky |
 | 2026-12-02 | Projection 2:1 dimetric (26.565°) | clean 2:1 stair-step lines for the pixel look |
 | 2026-12-01 | Frame lattice anchored at a fixed LV95 origin (2683000/1247000) for all areas; directions pinned 36/126/216/306 + 81/171/261/351 | pilot frames reusable for the whole city; Basel: changing the lattice means redrawing |
+| 2026-12-01 | Cameras 20 km in front of the lattice plane, clip at 40 km; depth stored relative to the lattice plane with a per-frame base | 3 km cut off the far side of Wollishofen; plane offsets of the city stay within ±8 km in every direction |
 | 2026-12-01 | Stitch: nearest-frame-centre ownership; XYZ tiles aligned to the global lattice, native zoom 7, colour WebP q90 / mask lossless, empty tiles not written | no blending needed (seam ratio ≈ 1); tiles reusable when the area grows to the city |
 | 2026-12-01 | Dimetric elevation 30° instead of 26.565° (supersedes the line above) | lines at 45° to the view climb sin(el) px/px: 26.565° gave 2.24:1, 30° gives exact 2:1 (checked against Blender); same as Basel/Toronto. Style re-confirmed on `zh_wollishofen` at 30° (3 GPT Image 2.6 calls, `pixel_chunky_bright`): same look; shift 1.4–2.4 px (26.565°: 2.0), zoom ≤ 0.005 % (0.12 %), depth-edge recall 0.59–0.62 (0.63), flat share 0.22–0.24 (0.16), hue 5–7° (4°) |
 | 2026-12-02 | Main azimuth 36° for Zürich (other directions 36 + k·90°, 81 + k·90°) | 45° to the street grid, lake side; auto flipped on larger tiles |

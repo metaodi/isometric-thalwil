@@ -155,7 +155,9 @@ render:
     frame_px: 1024             # = render.resolution
     stride_px: 768
     building_margin_m: 80      # above the DEM maximum, for frame/chunk selection
-    camera_distance_m: 3000    # cameras sit on one plane, this far from it
+    # Cameras sit this far in front of the lattice plane and clip at twice the distance.
+    # 3000 cut off everything > 3 km behind the origin (2026-12-01); 20 km covers the city.
+    camera_distance_m: 20000
   # Stitched maps (pipeline/stitch.py): XYZ tile pyramid per direction, aligned to the
   # global lattice, so tiles of the pilot stay valid for the whole city.
   tiles:
