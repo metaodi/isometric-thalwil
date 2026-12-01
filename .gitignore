@@ -4,3 +4,6 @@ __pycache__/
 *.blend1
 .env
 out/*.blend
+# Outputs: Phase 0 review files are already tracked; everything new stays out of git
+# (see CLAUDE.md "Outputs").
+out/
