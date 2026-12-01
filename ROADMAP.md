@@ -108,9 +108,10 @@ only once the pilot map looks right; that run is roughly 20× the pilot.
       preview), XYZ tiles `tiles/{colour,mask}/` aligned to the global lattice (native
       zoom 7, so pilot tiles stay valid for the city), `out/<area>/viewer.html` (Leaflet,
       direction + layer switch, © swisstopo). Each pixel comes from the nearest frame
-      centre. Wollishofen 36°: 10240×7168 px, 2641 buildings, 334 tiles (11 MB), ~1.5 min.
-      Seam check: colour jump across stitch lines / elsewhere = 0.92 (horizontal), 0.99
-      (vertical), i.e. no visible seams.
+      centre. Wollishofen 36° (after the clipping fix below): 10240×7168 px, 37 % covered,
+      3013 buildings, 401 tiles, ~1 min. Seam check: colour jump across stitch lines /
+      elsewhere = 0.92 (horizontal), 1.00 (vertical), i.e. no visible seams. Depth behind
+      the lattice plane 856–4054 m.
       **Clipping bug found by the stitch:** 24 of 82 frames came out empty although the
       area reaches into them. Cameras sat 3000 m in front of the lattice plane and clipped
       at 6000 m, so everything > 3 km behind the origin (SW Wollishofen at 36°: up to
@@ -120,10 +121,12 @@ only once the pilot map looks right; that run is roughly 20× the pilot.
       frames: the two formerly empty ones now show 40 % / 100 % content; in the overlaps
       building ids match except 0.02 %, depth matches to the 5 cm step except 0.03–0.05 %
       (silhouette pixels); 2–4 % differ by one 5 cm step (float32 at 20 km ≈ 2 mm).
-      The 36° frames have to be re-rendered and re-stitched (numbers above are from the
-      clipped run; old frames kept in `frames_clipped_3km/` until then).
-- [ ] **Per-direction stats:** occlusion share (roads, ground), number of frames; check
-      after the re-render whether frames remain that see nothing.
+      36° re-rendered and re-stitched on 2026-12-01: the map now fills the area outline
+      (Entlisberg, Leimbach); old frames kept in `frames_clipped_3km/` for comparison.
+- [ ] **Per-direction stats:** occlusion share (roads, ground), number of frames. After
+      the fix 11 of 82 frames at 36° still see < 1 % (corners where a chunk's box reaches
+      in but its mesh does not: lake, city border); cheap to skip with a per-chunk mesh
+      footprint instead of the chunk box.
 
 **Review gate 1:** look at the plain maps. Decide: 4 or 8 directions, elevation,
 resolution, input source. After this gate these are frozen.
