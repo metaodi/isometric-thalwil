@@ -47,10 +47,10 @@ the exact frame lattice the teacher and student will later use. Method details:
 - [ ] **Fix camera and resolution first** (Basel's lesson: changing them later means
       redrawing everything). Candidates: 30° elevation at 0.25 m/px (Basel, Toronto) vs. our
       26.565° (2:1) at 0.345 m/px. Render a test area in both before deciding.
-- [ ] **Input quality check:** does Kanton Zürich publish a textured 3D mesh (like Basel's
-      3D-Luftbild)? If yes, evaluate it as the render input instead of LOD2 + DOP drape.
-      If no: decide whether the LOD2 render is rich enough (facade colours, window
-      textures by building type) or whether Google 3D Tiles are worth the ToS check.
+- [x] **Input quality check:** Stadt Zürich publishes a textured 3D mesh (3D-Mesh 2025,
+      CC0, 3D Tiles). Kanton Zürich / Thalwil: none found yet. Decision: develop the
+      teacher/student pipeline on Stadt Zürich first (`mesh_index.py`, `build_mesh_scene.py`,
+      test tile `zh_wollishofen`); for Thalwil, the LOD2 + DOP path or another source later.
 - [ ] **Area:** load the municipal boundary from swissBOUNDARIES3D (STAC), add an edge band
       so no seam/cloud edge sits on the boundary, plus a strip of lake in front of the shore.
 - [ ] **Fetch:** extend `fetch.py` to take a polygon/bbox from the boundary instead of a tile
@@ -172,4 +172,5 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-11-30 | Building IDs = EGID (fallback gml:id) | official ID, look-up on map.geo.admin.ch |
 | 2026-11-30 | Gemini key via `x-goog-api-key` network secret | Bearer only works on the OpenAI-compatible endpoint |
 | 2026-12-01 | Corrections primarily in 3D (`overrides.yaml`), image redraws only for landmarks | multiple view directions |
+| 2026-12-02 | Start with Stadt Zürich (textured 3D mesh, CC0) instead of Thalwil | the mesh input matches Basel/London/Toronto; Thalwil has none |
 | 2026-12-01 | Adopt the teacher/student method (GPT Image 2.6 teacher → Qwen-Image-2.1-Turbo LoRA, joint latent per direction) | Basel/London/Toronto: consistent, seamless, ≈ $100 for a whole city; see docs/teacher-student.md |

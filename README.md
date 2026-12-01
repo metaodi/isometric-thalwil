@@ -138,6 +138,39 @@ The dense centre still hides most of its streets at 2:1. A steeper angle recover
   `samples × price per edit`, and the municipality (about 5.5 km²) needs 88 tiles of
   250 m, or about 300 if tiles are smaller or overlap.
 
+## Mesh input: Stadt Zürich 3D mesh 2025 (CC0)
+
+Thalwil has no textured 3D mesh, but the City of Zürich publishes one
+([3D-Mesh 2025](https://data.stadt-zuerich.ch/dataset/geo_3d_mesh_2025_stadt_zuerich), CC0).
+It is used as the render input for developing the teacher/student pipeline, and is the
+same kind of input Basel, London and Toronto used.
+
+```bash
+python pipeline/mesh_index.py index                               # once, ~1 min
+python pipeline/mesh_index.py fetch --center 2682662 1244681      # ~30 MB per tile
+python pipeline/fetch.py --center 2682662 1244681                 # swisstopo layers for masks/IDs
+python pipeline/build_mesh_scene.py --center 2682662 1244681 --name zh_wollishofen
+python pipeline/render.py --center 2682662 1244681 --name zh_wollishofen
+```
+
+- The download is one 38 GB ZIP of 3D Tiles (398,084 b3dm, quadtree levels 0–14). The
+  server supports HTTP range requests, so `mesh_index.py` reads the ZIP directory and all
+  303 tileset JSONs remotely and indexes every tile with its LV95 bbox. Only the tiles
+  for an area are downloaded.
+- Level 14 is the finest: tiles about 19 m wide, about 0.09 MB each, textures of 300–830 px
+  (about 3–6 cm per texel). The whole city at level 14 is 27.5 GB.
+- Tiles are glTF, y-up, with an ECEF node matrix. Converting to ECEF needs
+  (x, y, z) → (x, −z, y), then EPSG:4978 → 4979 → 2056. Heights are ellipsoidal; the offset
+  to LN02 is estimated against swissALTI3D (47.4 m in Wollishofen).
+- The material is an unlit photo texture with baked lighting (summer foliage, cars,
+  cranes), so it is rendered as emission. render.py's sun light has no effect.
+- Every mesh face is classified with swisstopo data for the mask and ID passes:
+  building and roof from swissBUILDINGS3D footprints (plus height above the DEM and the
+  normal), vegetation from height above the DEM, otherwise the plan class raster. The
+  occlusion stat is not available for mesh scenes, because buildings can't be hidden.
+- Test tile `zh_wollishofen` (Bahnhof Wollishofen, the same left-shore railway as
+  Thalwil): 400 mesh tiles, 380k triangles. A colour render takes about 15 s.
+
 ## Correcting buildings
 
 1. Find the building: `out/<tile>/<projection>/buildings.json` lists every visible building
@@ -200,6 +233,8 @@ pipeline/stylize.py   OpenAI / Gemini image edits, logs to out/runs.jsonl
 pipeline/make_compare.py  writes out/compare.html
 pipeline/score.py     rough geometry scores for stylised outputs
 pipeline/refine_building.py  masked redraw of one building from a reference photo
+pipeline/mesh_index.py       remote index + partial download of the Stadt Zürich 3D Tiles ZIP
+pipeline/build_mesh_scene.py tile scene from the textured mesh (classes/IDs from swisstopo)
 overrides.yaml        per-building facade/roof colour corrections (by EGID)
 data/                 (git-ignored) raw downloads + work files
 out/                  renders and comparison page

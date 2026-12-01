@@ -16,6 +16,8 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
   - `python pipeline/stylize.py --tile TILE --tag TAG [--providers openai gemini] [--dry-run]`
   - `python pipeline/refine_building.py --tile TILE --egid EGID --photo PATH --source FILE --provider openai`
   - `python pipeline/make_compare.py` → `out/compare.html`
+  - Stadt Zürich mesh: `python pipeline/mesh_index.py index|fetch --center E N`, then
+    `python pipeline/build_mesh_scene.py --center E N --name TILE` (instead of build_scene.py)
 - After editing `overrides.yaml`: run `build_scene.py --skip-prepare`, then `render.py`.
 
 ## Conventions
@@ -59,6 +61,9 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
 - The camera azimuth must be 45° to the building grid (~55° in Thalwil), not to north.
 - Both image models invent water around a dark background. Use the light background and
   the prompt sentence in `config.yaml`.
+- Zürich mesh tiles are glTF y-up: ECEF = (x, −z, y) of the glTF world coordinates.
+  Heights are ellipsoidal; `build_mesh_scene.py` subtracts the offset estimated against
+  swissALTI3D (~47.4 m). Never download the whole 38 GB ZIP; use range requests via the index.
 - Nouns in a prompt get drawn ("lake", "SBB train" → invented lakes and trains). Prompts
   describe how to draw, never what; facts like water come as a per-frame truth sentence.
 

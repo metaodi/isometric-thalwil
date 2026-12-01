@@ -118,9 +118,9 @@ def override_materials(bpy, mode, class_png):
         if special == "depth":
             cd = nt.nodes.new("ShaderNodeCameraData")
             nt.links.new(cd.outputs["View Z Depth"], em.inputs["Color"])
-        elif special == "bid":
+        elif special in ("bid", "class_attr"):
             a = nt.nodes.new("ShaderNodeAttribute")
-            a.attribute_name = "bid_color"
+            a.attribute_name = "bid_color" if special == "bid" else "class_color"
             a.attribute_type = "GEOMETRY"
             nt.links.new(a.outputs["Color"], em.inputs["Color"])
         elif special == "normal":
@@ -161,8 +161,10 @@ def override_materials(bpy, mode, class_png):
             elif mode == "normal":
                 m = emission("data_normal", special="normal")
             elif mode == "bid":
-                m = (emission("data_bid", special="bid") if ob.name == "buildings"
+                m = (emission("data_bid", special="bid") if "bid_color" in ob.data.attributes
                      else emission("data_none", rgb=(0.0, 0.0, 0.0)))
+            elif cls == "mesh":  # textured mesh: per-face classes from build_mesh_scene.py
+                m = emission("mask_mesh", special="class_attr")
             elif cls == "terrain":
                 m = emission("mask_terrain", image=class_img)
             else:
@@ -349,12 +351,15 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
     g_ids = ((g_rgb[..., None, :] - pal[None, None]) ** 2).sum(-1).argmin(-1)
     g_ids[find(gch, "A") < 0.5] = 0
     occl = {}
-    for k in (1, 2, 3, 4):
+    if not hidden:  # single-surface mesh: buildings can't be hidden, no occlusion stat
+        occl = {"note": "not available for mesh scenes"}
+    for k in ((1, 2, 3, 4) if hidden else ()):
         tot = int(((g_ids == k) & core_mask).sum())
         vis = int(((ids == k) & (g_ids == k) & core_mask).sum())
         occl[CLASSES[k][0]] = None if tot == 0 else round(1 - vis / tot, 3)
     gnd = np.isin(g_ids, (1, 2, 3, 4)) & core_mask
-    occl["all_ground"] = round(1.0 - float((np.isin(ids, (1, 2, 3, 4)) & gnd).sum()) / max(int(gnd.sum()), 1), 3)
+    if hidden:
+        occl["all_ground"] = round(1.0 - float((np.isin(ids, (1, 2, 3, 4)) & gnd).sum()) / max(int(gnd.sum()), 1), 3)
     log(f"  hidden ground share in core (by buildings/trees): {occl}")
 
     im = Image.open(out_dir / "render_color.png").convert("RGBA")

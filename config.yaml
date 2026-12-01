@@ -47,6 +47,12 @@ data:
       asset_regex: '_2056\.gdb\.zip$'
       year: null
 
+  # Stadt Zürich 3D mesh 2025 (CC0), 3D Tiles inside one 38 GB ZIP; read via HTTP
+  # range requests (pipeline/mesh_index.py). Level 14 = finest LOD.
+  mesh:
+    url: https://www.ogd.stadt-zuerich.ch/geoportal_data_static/3D-Mesh_2025_Stadt_Zuerich_3dtiles.zip
+    level: 14
+
 scene:
   terrain_resolution_m: 0.5   # resample DEM (0.5 = native)
   ortho_resolution_m: 0.1     # texture resolution for terrain/roof drape
