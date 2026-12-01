@@ -78,6 +78,12 @@ The Gemini key must be sent as `x-goog-api-key`. As `Authorization: Bearer` it o
 on Gemini's OpenAI-compatible endpoint, which `stylize.py` does not use. Use `--dry-run` to
 resolve model IDs without generating images, and `--tag` to keep earlier outputs.
 
+**Map areas (Phase 1).** `python pipeline/area.py [--name wollishofen]` builds the area to
+render from `areas.<name>` in `config.yaml`: Stadt Zürich statistical quarters (WFS) minus
+the lake (VECTOR25 lakes, geo.admin), plus an edge band and a lake strip in front of the
+shore. Output: `data/work/areas/<name>/area.geojson` (boundary, land, render_area),
+`area.json` and `preview.png`. The pilot is Wollishofen (4.3 km² land, 6.2 km² render area).
+
 To render another tile, pass a centre: `--center E N --name <tile>` (LV95). This works for
 `build_scene.py` and `render.py`. Example (the shore variant below):
 `--center 2685277 1238967 --name bahnhof_shore`.
@@ -317,6 +323,7 @@ Mention both in `--details` when the photo shows only the facades.
 ```
 config.yaml           all settings
 pipeline/common.py    config + tile geometry (LV95)
+pipeline/area.py      map area: quarter boundary − lake + edge band + lake strip
 pipeline/fetch.py     STAC lookup + download
 pipeline/build_scene.py  data prep + Blender scene
 pipeline/render.py    orthographic renders + depth/edges/mask + occlusion stats

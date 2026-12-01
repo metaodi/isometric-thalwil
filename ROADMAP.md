@@ -41,9 +41,14 @@ invented lake; photo-based facade colour survives stylisation.
 
 ## Phase 1 – Whole municipality, plain render (no AI)
 
-Goal: a zoomable "control map" of all of Thalwil for every candidate direction, rendered on
-the exact frame lattice the teacher and student will later use. Method details:
+Goal: a zoomable "control map" of the City of Zürich for every candidate direction, rendered
+on the exact frame lattice the teacher and student will later use. Method details:
 [docs/teacher-student.md](docs/teacher-student.md).
+
+**Pilot first:** run the whole chain (area → fetch → chunks → lattice → stitch → viewer) on
+the quarter **Wollishofen** (4.3 km² land, ≈ 6.2 km² with edge band and lake strip; contains
+the test tile `zh_wollishofen`, shore and slope). Scale to the whole city (≈ 88 km² land)
+only once the pilot map looks right; that run is roughly 20× the pilot.
 
 - [x] **Fix camera and resolution first** (2026-12-02: 2:1 dimetric, 26.565°, 0.345 m/px;
       style `pixel_chunky_bright`; see decisions log) (Basel's lesson: changing them later means
@@ -53,8 +58,11 @@ the exact frame lattice the teacher and student will later use. Method details:
       CC0, 3D Tiles). Kanton Zürich / Thalwil: none found yet. Decision: develop the
       teacher/student pipeline on Stadt Zürich first (`mesh_index.py`, `build_mesh_scene.py`,
       test tile `zh_wollishofen`); for Thalwil, the LOD2 + DOP path or another source later.
-- [ ] **Area:** load the municipal boundary from swissBOUNDARIES3D (STAC), add an edge band
-      so no seam/cloud edge sits on the boundary, plus a strip of lake in front of the shore.
+- [x] **Area:** `pipeline/area.py` (2026-12-01). Boundary from the Stadt Zürich statistical
+      quarters (WFS; `quartiere: [21]` for the pilot, `all` for the city) instead of
+      swissBOUNDARIES3D: the quarters split the lake between the shore quarters, so the lake
+      is cut out with VECTOR25 lakes (geo.admin). Render area = land + 150 m edge band +
+      300 m lake strip. Output `data/work/areas/<name>/area.geojson` + `preview.png`.
 - [ ] **Fetch:** extend `fetch.py` to take a polygon/bbox from the boundary instead of a tile
       centre; one manifest per area (the current single `manifest.json` gets overwritten).
       Expect ~3 GB raw data → best done in a local environment.
@@ -167,6 +175,7 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 - Licence of the final map (depends on sources: swisstopo OGD is fine; Mapillary CC BY-SA
   would impose share-alike).
 - Where do outputs live once the environment is local (keep `out/` out of git)?
+- Lake strip width (300 m) and edge band (150 m): check against the first stitched pilot map.
 
 ## Decisions log
 
@@ -177,6 +186,8 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-11-30 | Building IDs = EGID (fallback gml:id) | official ID, look-up on map.geo.admin.ch |
 | 2026-11-30 | Gemini key via `x-goog-api-key` network secret | Bearer only works on the OpenAI-compatible endpoint |
 | 2026-12-01 | Corrections primarily in 3D (`overrides.yaml`), image redraws only for landmarks | multiple view directions |
+| 2026-12-01 | Phase 1 pilot on Wollishofen (quarter 21), then the whole city | find lattice/chunk/stitch errors in minutes, not days; ≈ 1/20 of the city |
+| 2026-12-01 | Area boundary from Stadt Zürich quarters, lake cut out with VECTOR25 lakes; 150 m edge band, 300 m lake strip | quarter polygons include their lake share; band > frame overlap (≈ 88 m) |
 | 2026-12-02 | Teacher test on `zh_wollishofen` (mesh): GPT Image 2.6 (sunburst) with the technique-only prompt, 3 drawings | building-exact, no invented water, ≤ 1 px shift / ≈ 0.1 % zoom, hue kept (< 4°); style = flat illustration with outlines |
 | 2026-12-02 | Style `pixel_chunky_bright`; teacher input shrunk ×0.5 and re-enlarged | user choice after style tests; best alignment |
 | 2026-12-02 | Scale 0.345 m/px (1024 px ≈ 353 m) | user choice: more detail than 0.5 m/px, still chunky |

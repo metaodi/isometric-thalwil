@@ -10,6 +10,19 @@ tile:
   size_m: 250          # tile edge length in plan
   buffer_m: 50         # extra context on every side (rendered, cropped later)
 
+# Map areas (Phase 1): boundary + edge band + lake strip, built by pipeline/area.py.
+# Decided 2026-12-01: pilot Phase 1 on Wollishofen before the whole city.
+areas:
+  default: wollishofen
+  wollishofen:
+    quartiere: [21]        # Stadt Zürich statistical quarter numbers (qnr), or `all`
+    edge_band_m: 150       # rendered context around the land (> frame overlap of ~88 m)
+    lake_strip_m: 300      # lake in front of the shore (camera sits on the lake side)
+  stadt_zuerich:
+    quartiere: all
+    edge_band_m: 150
+    lake_strip_m: 300
+
 paths:
   raw: data/raw        # untouched downloads (git-ignored)
   work: data/work      # derived intermediates (git-ignored)
@@ -46,6 +59,15 @@ data:
       collection: ch.swisstopo.amtliches-strassenverzeichnis
       asset_regex: '_2056\.gdb\.zip$'
       year: null
+
+  # Area boundaries (pipeline/area.py).
+  boundaries:
+    quartiere:   # Stadt Zürich statistical quarters (open data); include the lake shares
+      url: https://www.ogd.stadt-zuerich.ch/wfs/geoportal/Statistische_Quartiere
+      layer: adm_statistische_quartiere_map
+    lakes:       # VECTOR25 lakes (BAFU/swisstopo, open data) via the geo.admin identify API
+      url: https://api3.geo.admin.ch/rest/services/api/MapServer/identify
+      layer: ch.bafu.vec25-seen
 
   # Stadt Zürich 3D mesh 2025 (CC0), 3D Tiles inside one 38 GB ZIP; read via HTTP
   # range requests (pipeline/mesh_index.py). Level 14 = finest LOD.

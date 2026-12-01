@@ -15,6 +15,7 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
   environment. Pipeline code is plain scripts in `pipeline/`; the uv project is not packaged
   (`package = false`), so don't add a `src/` layout or entry points without asking.
 - Run everything from the repo root with the venv active:
+  - `python pipeline/area.py [--name AREA]` (Phase 1 area: boundary, edge band, lake strip)
   - `python pipeline/fetch.py [--center E N]`
   - `python pipeline/build_scene.py [--center E N --name TILE] [--skip-prepare]`
   - `python pipeline/render.py [--center E N --name TILE] [--only dimetric]`
