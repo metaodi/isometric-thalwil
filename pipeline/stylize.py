@@ -141,6 +141,7 @@ def main():
     ap.add_argument("--samples", type=int)
     ap.add_argument("--prompt", choices=["default", "teacher"], default="default",
                     help="'teacher': technique-only prompt, render only, per-frame water sentence")
+    ap.add_argument("--style", help="style preset from config stylize.styles (teacher prompt only)")
     ap.add_argument("--tag", default="", help="label added to output names, e.g. 'light'")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -162,8 +163,12 @@ def main():
         tp = sc["prompts"]
         ids = np.asarray(Image.open(src / "render_mask_ids.png"))
         water_share = float((ids == 3).mean())
-        prompt = " ".join(" ".join(tp[k].split()) for k in
-                          ("teacher", "water_some" if water_share > 0.001 else "water_none", "background"))
+        style = args.style or sc.get("default_style", "illustration")
+        if style not in sc["styles"]:
+            raise SystemExit(f"unknown style {style!r}; available: {list(sc['styles'])}")
+        parts = [tp["fidelity"], sc["styles"][style],
+                 tp["water_some" if water_share > 0.001 else "water_none"], tp["background"]]
+        prompt = " ".join(" ".join(p.split()) for p in parts)
     else:
         prompt = " ".join(sc["prompt"].split())
         if sc.get("background_prompt"):
@@ -192,6 +197,7 @@ def main():
             rec = dict(ts=datetime.now(timezone.utc).isoformat(), tile=tile, projection=args.projection,
                        provider=prov, model=model, sample=i, tag=args.tag, prompt=prompt,
                        prompt_profile=args.prompt,
+                       style=(args.style or sc.get("default_style")) if args.prompt == "teacher" else None,
                        background=bg,
                        inputs=[f for f, _ in images])
             try:

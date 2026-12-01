@@ -114,15 +114,14 @@ stylize:
   # draw, never WHAT. No nouns for scene content. Used with `stylize.py --prompt teacher`,
   # which sends only the render and appends a per-frame water sentence from the class mask.
   prompts:
-    teacher: >-
-      Redraw this image as an illustration. Fidelity comes first: add nothing, remove
-      nothing, and keep every shape, edge and outline at exactly the same pixel position,
-      size and angle as in the input. Do not move, zoom, crop or rotate the image.
-      Drawing technique: flat colour areas with thin, crisp dark outlines, two to three
-      tones per area for light and shade, clean and simple shapes, in the manner of a
-      1990s isometric city-building game. Every area keeps its own hue from the input;
-      only simplify its texture. No readable text, letters, numbers or logos. No added
-      vignette, frame, border or perspective change.
+    # Fixed part of every teacher prompt: fidelity rules (style-independent).
+    fidelity: >-
+      Redraw this image in the drawing style described below. Fidelity comes first: add
+      nothing, remove nothing, and keep every shape, edge and outline at exactly the same
+      pixel position, size and angle as in the input. Do not move, zoom, crop or rotate
+      the image. Every area keeps its own hue from the input; only simplify its texture.
+      No readable text, letters, numbers or logos. No added vignette, frame, border or
+      perspective change.
     water_none: >-
       WATER IN THIS VIEW: none. Nothing in this view is water, so nothing in it uses a
       water colour.
@@ -132,6 +131,32 @@ stylize:
     background: >-
       The plain light-grey area around the scene is empty background: keep it plain light
       grey and empty.
+  # Style presets for `stylize.py --prompt teacher --style NAME`. Describe the drawing
+  # technique only: no scene content, and no game or brand names (names are nouns too,
+  # and get drawn as content). Add new presets here.
+  default_style: illustration
+  styles:
+    illustration: >-
+      Drawing style: flat colour areas with thin, crisp dark outlines, two to three tones
+      per area for light and shade, clean and simple shapes, in the manner of a 1990s
+      isometric city-building game.
+    pixel_chunky: >-
+      Drawing style: hard-edged low-resolution pixel art. Draw on a coarse pixel grid
+      where every visible pixel is a square block of about 3 by 3 image pixels. One-pixel
+      dark outlines around every object and roof edge, flat fills with exactly one
+      highlight and one shadow tone per surface, a small cheerful palette of about 32
+      colours, no gradients, no anti-aliasing, no blur, no soft shading. Roof and wall
+      edges follow clean 2:1 stair-step pixel lines.
+    retro_dither: >-
+      Drawing style: 1990s 256-colour pixel art with a muted, slightly earthy palette.
+      Visible pixels about 2 by 2 image pixels, ordered dithering instead of gradients for
+      shading and for large surfaces, thin dark outlines only on building edges, small
+      surface details reduced to a few pixels each.
+    flat_minimal: >-
+      Drawing style: minimal flat illustration without outlines. Large clean colour
+      planes, one lighter and one darker tone per surface to show light direction, soft
+      pastel version of each input hue, details reduced to simple geometric shapes, no
+      texture, no gradients.
   # Extra reference images sent alongside render_color.png where supported.
   extra_inputs: [render_edges.png, render_depth.png]
   # Background colour composited under the transparent render before upload.
