@@ -118,9 +118,9 @@ def override_materials(bpy, mode, class_png):
         if special == "depth":
             cd = nt.nodes.new("ShaderNodeCameraData")
             nt.links.new(cd.outputs["View Z Depth"], em.inputs["Color"])
-        elif special == "bid":
+        elif special in ("bid", "class_attr"):
             a = nt.nodes.new("ShaderNodeAttribute")
-            a.attribute_name = "bid_color"
+            a.attribute_name = "bid_color" if special == "bid" else "class_color"
             a.attribute_type = "GEOMETRY"
             nt.links.new(a.outputs["Color"], em.inputs["Color"])
         elif special == "normal":
@@ -161,8 +161,10 @@ def override_materials(bpy, mode, class_png):
             elif mode == "normal":
                 m = emission("data_normal", special="normal")
             elif mode == "bid":
-                m = (emission("data_bid", special="bid") if ob.name == "buildings"
+                m = (emission("data_bid", special="bid") if "bid_color" in ob.data.attributes
                      else emission("data_none", rgb=(0.0, 0.0, 0.0)))
+            elif cls == "mesh":  # textured mesh: per-face classes from build_mesh_scene.py
+                m = emission("mask_mesh", special="class_attr")
             elif cls == "terrain":
                 m = emission("mask_terrain", image=class_img)
             else:
@@ -207,7 +209,10 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
     scene = bpy.context.scene
     rc = cfg["render"]
     res = rc["resolution"]
-    ortho_scale = tile.size * math.sqrt(2) * rc["frame_margin"]
+    if rc.get("metres_per_pixel"):  # fixed map scale (same for every tile)
+        ortho_scale = rc["metres_per_pixel"] * rc["resolution"]
+    else:  # frame the core tile
+        ortho_scale = tile.size * math.sqrt(2) * rc["frame_margin"]
     cam = setup_camera(bpy, scene, target, azimuth, elevation, ortho_scale, res)
     out_dir.mkdir(parents=True, exist_ok=True)
     px_m = ortho_scale / res
@@ -349,12 +354,15 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
     g_ids = ((g_rgb[..., None, :] - pal[None, None]) ** 2).sum(-1).argmin(-1)
     g_ids[find(gch, "A") < 0.5] = 0
     occl = {}
-    for k in (1, 2, 3, 4):
+    if not hidden:  # single-surface mesh: buildings can't be hidden, no occlusion stat
+        occl = {"note": "not available for mesh scenes"}
+    for k in ((1, 2, 3, 4) if hidden else ()):
         tot = int(((g_ids == k) & core_mask).sum())
         vis = int(((ids == k) & (g_ids == k) & core_mask).sum())
         occl[CLASSES[k][0]] = None if tot == 0 else round(1 - vis / tot, 3)
     gnd = np.isin(g_ids, (1, 2, 3, 4)) & core_mask
-    occl["all_ground"] = round(1.0 - float((np.isin(ids, (1, 2, 3, 4)) & gnd).sum()) / max(int(gnd.sum()), 1), 3)
+    if hidden:
+        occl["all_ground"] = round(1.0 - float((np.isin(ids, (1, 2, 3, 4)) & gnd).sum()) / max(int(gnd.sum()), 1), 3)
     log(f"  hidden ground share in core (by buildings/trees): {occl}")
 
     im = Image.open(out_dir / "render_color.png").convert("RGBA")
@@ -382,14 +390,23 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config")
     ap.add_argument("--center", nargs=2, type=float, metavar=("E", "N"))
+    ap.add_argument("--size", type=float, help="override tile size in m (core, without buffer)")
     ap.add_argument("--name")
     ap.add_argument("--only", nargs="*", help="subset of projections")
+    ap.add_argument("--azimuth", type=float, help="camera azimuth in deg (overrides render.azimuth_deg)")
+    ap.add_argument("--mpp", type=float, help="metres per pixel (overrides render.metres_per_pixel)")
     args = ap.parse_args()
     cfg = load_config(args.config)
     if args.center:
         cfg["tile"]["center_lv95"] = args.center
+    if args.size:
+        cfg["tile"]["size_m"] = args.size
     if args.name:
         cfg["tile"]["name"] = args.name
+    if args.mpp:
+        cfg["render"]["metres_per_pixel"] = args.mpp
+    if args.azimuth is not None:
+        cfg["render"]["azimuth_deg"] = args.azimuth
     tile = tile_from_config(cfg)
     tname = cfg["tile"]["name"]
     work = cfg["paths"]["work"] / tname

@@ -1,7 +1,10 @@
-# isometric-thalwil
+# isometric-zurich
 
-Feasibility test for an isometric, SimCity-style pixel-art map of Thalwil (ZH),
-built from swisstopo open data. Data © swisstopo.
+Isometric, hand-drawn-looking maps of Swiss places from open data, in the spirit of
+isometric.nyc / tiny.london / basel.isomap.app. The current focus is the **City of Zürich**,
+using its textured 3D mesh (CC0). The project started as a feasibility test for
+**Thalwil (ZH)** on swisstopo data (LOD2 buildings + orthophoto); that pipeline is still
+here. Data © swisstopo; 3D-Mesh 2025 © Stadt Zürich (CC0).
 
 **Status:** pipeline complete for one tile: fetch → scene → renders → stylize (OpenAI +
 Gemini, 2 runs × 3 samples each) → comparison page. Per-building colour overrides and a
@@ -138,6 +141,93 @@ The dense centre still hides most of its streets at 2:1. A steeper angle recover
   `samples × price per edit`, and the municipality (about 5.5 km²) needs 88 tiles of
   250 m, or about 300 if tiles are smaller or overlap.
 
+## Mesh input: Stadt Zürich 3D mesh 2025 (CC0)
+
+Thalwil has no textured 3D mesh, but the City of Zürich publishes one
+([3D-Mesh 2025](https://data.stadt-zuerich.ch/dataset/geo_3d_mesh_2025_stadt_zuerich), CC0).
+It is used as the render input for developing the teacher/student pipeline, and is the
+same kind of input Basel, London and Toronto used.
+
+```bash
+python pipeline/mesh_index.py index                               # once, ~1 min
+python pipeline/mesh_index.py fetch --center 2682662 1244681      # ~30 MB per tile
+python pipeline/fetch.py --center 2682662 1244681                 # swisstopo layers for masks/IDs
+python pipeline/build_mesh_scene.py --center 2682662 1244681 --name zh_wollishofen
+python pipeline/render.py --center 2682662 1244681 --name zh_wollishofen
+```
+
+- The download is one 38 GB ZIP of 3D Tiles (398,084 b3dm, quadtree levels 0–14). The
+  server supports HTTP range requests, so `mesh_index.py` reads the ZIP directory and all
+  303 tileset JSONs remotely and indexes every tile with its LV95 bbox. Only the tiles
+  for an area are downloaded.
+- Level 14 is the finest: tiles about 19 m wide, about 0.09 MB each, textures of 300–830 px
+  (about 3–6 cm per texel). The whole city at level 14 is 27.5 GB.
+- Tiles are glTF, y-up, with an ECEF node matrix. Converting to ECEF needs
+  (x, y, z) → (x, −z, y), then EPSG:4978 → 4979 → 2056. Heights are ellipsoidal; the offset
+  to LN02 is estimated against swissALTI3D (47.4 m in Wollishofen).
+- The material is an unlit photo texture with baked lighting (summer foliage, cars,
+  cranes), so it is rendered as emission. render.py's sun light has no effect.
+- Every mesh face is classified with swisstopo data for the mask and ID passes:
+  building and roof from swissBUILDINGS3D footprints (plus height above the DEM and the
+  normal), vegetation from height above the DEM, otherwise the plan class raster. The
+  occlusion stat is not available for mesh scenes, because buildings can't be hidden.
+- Test tile `zh_wollishofen` (Bahnhof Wollishofen, the same left-shore railway as
+  Thalwil): 400 mesh tiles, 380k triangles. A colour render takes about 15 s.
+
+### Teacher test on the mesh (2026-12-02)
+
+`python pipeline/stylize.py --tile zh_wollishofen --providers openai --prompt teacher --tag teacher --samples 4`
+sends only the render, with the technique-only prompt from `config.yaml → stylize.prompts`
+plus a water sentence from the class mask. Results: 3 of 4 calls succeeded (one proxy
+connection reset). Each call is ~45 s, 1,217 input / 1,756 output tokens.
+
+- The drawings are **building-exact**: every house, the high-rise, crane, construction pit
+  and station roofs stay in place. No invented water or trains. This is a big step
+  from the LOD2 tests, where small houses were reshuffled.
+- `python pipeline/checks.py --tile zh_wollishofen`: shift 0.8–1.0 px, zoom ≈ 0.1 %
+  (Basel's limits: 1 px / 0.2 %), median building hue change < 4°. The structure, water
+  and photo-copy measures are not calibrated yet; the render itself fails them. They need
+  the self-test from ROADMAP Phase 2.
+- The style is a flat illustration with dark outlines, close to Basel, less blocky than
+  classic pixel art.
+
+### Style presets (2026-12-02)
+
+Style presets live in `config.yaml → stylize.styles`; the fixed fidelity rules live in
+`stylize.prompts.fidelity`. Run with `--prompt teacher --style NAME`. Presets describe
+technique only, with no scene content and no game or brand names.
+
+| preset | result (GPT Image 2.6, 1 drawing each, Wollishofen) |
+|---|---|
+| `illustration` | flat colours, thin outlines; shift 0.8–1.0 px |
+| `pixel_chunky` | blocky pixel art with bold outlines (Habbo-like); shift ~2 px |
+| `pixel_chunky_coarse` | asks for 4×4 px blocks; the model barely goes coarser than `pixel_chunky` |
+| `pixel_chunky_bright` | brighter, coloured outlines; but it invented a small emblem on a facade and shifted some hues |
+| `pixel_chunky` + `--input-scale 0.5` | render shrunk and re-enlarged with hard pixels before upload: same look, best alignment (0.8 px) |
+| `retro_dither` / `flat_minimal` | dithered 90s look / pastel without outlines |
+
+The model draws at its own pixel size (about 3–4 px); asking for bigger blocks has little
+effect, so pixel size is better controlled by render resolution. `pixelate.py`
+(deterministic block + palette reduction) makes colours muddy: global median-cut palettes
+are dominated by greens and orange roofs turn brown. Not usable as is.
+
+### Scale test: 0.5 m/px (2026-12-02)
+
+`render.py --mpp 0.5 --azimuth 36` (new options `--mpp`, `--azimuth`, and `--size` on all tile
+scripts) on a larger tile (`zh_wollishofen_050`, 362 m core, 702 mesh tiles). Teacher:
+`pixel_chunky_bright` with `--input-scale 0.5`, 1 drawing.
+
+- Each pixel block now covers more ground, so houses read as small, simple pixel-art
+  houses. That's closer to the chunky low-res look than 0.345 m/px.
+- Simplification costs detail: small distinctive shapes become generic (the small orange
+  tower in the test area turned into a plain box), and windows are reduced to a pattern.
+- The frame now reaches the lake: harbour, piers and boats are kept, and the water is
+  drawn only where the render has water (the water sentence switched automatically).
+- Shift about 2 px (= 1 m), so this style misses the 1 px limit. A 1024 px frame covers
+  about 2× the area of 0.345 m/px, which halves the number of teacher and student frames.
+- The automatic azimuth flipped between 36° and 125.5° on the larger tile (near tie):
+  the camera must be pinned for a real map.
+
 ## Correcting buildings
 
 1. Find the building: `out/<tile>/<projection>/buildings.json` lists every visible building
@@ -200,6 +290,8 @@ pipeline/stylize.py   OpenAI / Gemini image edits, logs to out/runs.jsonl
 pipeline/make_compare.py  writes out/compare.html
 pipeline/score.py     rough geometry scores for stylised outputs
 pipeline/refine_building.py  masked redraw of one building from a reference photo
+pipeline/mesh_index.py       remote index + partial download of the Stadt Zürich 3D Tiles ZIP
+pipeline/build_mesh_scene.py tile scene from the textured mesh (classes/IDs from swisstopo)
 overrides.yaml        per-building facade/roof colour corrections (by EGID)
 data/                 (git-ignored) raw downloads + work files
 out/                  renders and comparison page
