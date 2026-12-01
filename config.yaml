@@ -127,8 +127,11 @@ render:
   azimuth_deg: 36
   # Decided 2026-12-02: 2:1 dimetric is the map projection. `isometric` is kept only
   # for comparison; render with `--only dimetric` for production.
+  # Elevation 30 deg (corrected 2026-12-01): edges at 45 deg to the view climb
+  # sin(elevation) px per px, so exact 2:1 lines need 30 deg. The earlier 26.565 deg
+  # (= atan 1/2, the angle of the line on screen) gave 2.24:1.
   projections:
-    dimetric:  {elevation_deg: 26.565}   # atan(1/2): exact 2:1 pixel-art lines
+    dimetric:  {elevation_deg: 30.0}     # asin(1/2): exact 2:1 pixel-art lines
     isometric: {elevation_deg: 35.264}   # atan(1/sqrt 2): true isometric (comparison)
   # Ortho scale = projected width of the core tile (size*sqrt2) * margin
   frame_margin: 1.0
@@ -142,6 +145,17 @@ render:
   sun: {relative_azimuth_deg: 40, elevation_deg: 40, strength: 2.5}
   world_strength: 0.5
   background: [0.0, 0.0, 0.0, 0.0]       # transparent outside the data area
+  # Pinned view directions (azimuth, deg) for map areas (2026-12-01): diamond look
+  # 36 + k*90, grid-aligned 81 + k*90. Gate 1 decides between 4 and 8.
+  directions_deg: [36, 126, 216, 306, 81, 171, 261, 351]
+  # Global frame lattice (pipeline/lattice.py, frames.py). The origin is fixed for all
+  # areas, so pilot frames stay valid when the whole city is rendered later.
+  lattice:
+    origin_lv95: [2683000, 1247000]
+    frame_px: 1024             # = render.resolution
+    stride_px: 768
+    building_margin_m: 80      # above the DEM maximum, for frame/chunk selection
+    camera_distance_m: 3000    # cameras sit on one plane, this far from it
 
 stylize:
   samples_per_model: 3

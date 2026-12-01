@@ -23,6 +23,8 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
   - `python pipeline/refine_building.py --tile TILE --egid EGID --photo PATH --source FILE --provider openai`
   - `python pipeline/make_compare.py` → `out/compare.html`
   - Map area chunks: `python pipeline/chunks.py --area AREA [--list] [--only CHUNK ...]`
+  - Frames: `python pipeline/frames.py --area AREA --azimuth AZ [--list] [--only ID ...]
+    [--limit N]` (~3.5 min per frame; run long jobs in the background)
   - Stadt Zürich mesh: `python pipeline/mesh_index.py index|fetch --center E N` (or
     `fetch --area AREA [--dry-run]`), then
     `python pipeline/build_mesh_scene.py --center E N --name TILE` (instead of build_scene.py)
@@ -72,7 +74,8 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
 - swissSURFACE3D vegetation is a single class 3. The 2025 DOP is leaf-off, so tree crowns
   are blended towards green.
 - The camera azimuth must be 45° to the building grid (~55° in Thalwil), not to north.
-  For Zürich it is pinned: 36° (config), 2:1 dimetric, 0.345 m/px. `auto` flips between
+  For Zürich it is pinned: 36° (config), 2:1 dimetric at 30° elevation (not 26.565°,
+  which gives 2.24:1), 0.345 m/px. `auto` flips between
   near-tie diagonals on larger tiles; never use it for production.
 - Both image models invent water around a dark background. Use the light background and
   the prompt sentence in `config.yaml`.

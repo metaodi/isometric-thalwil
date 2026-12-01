@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import shutil
 import sys
 import tempfile
 import time
@@ -215,22 +216,17 @@ def edges_from(normal, depth, ids, alpha, px_m):
     return e
 
 
-def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, target, info):
-    scene = bpy.context.scene
-    rc = cfg["render"]
-    res = rc["resolution"]
-    if rc.get("metres_per_pixel"):  # fixed map scale (same for every tile)
-        ortho_scale = rc["metres_per_pixel"] * rc["resolution"]
-    else:  # frame the core tile
-        ortho_scale = tile.size * math.sqrt(2) * rc["frame_margin"]
-    cam = setup_camera(bpy, scene, target, azimuth, elevation, ortho_scale, res)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    px_m = ortho_scale / res
+def render_passes(bpy, scene, rc, class_png: Path, color_path: Path):
+    """Colour render (Cycles, written to color_path) plus flat data passes.
 
+    Returns (passes, colour seconds, has_hidden): passes maps class / depth / normal / bid
+    (and ground, for LOD2 scenes with separate building/tree objects) to EXR channels.
+    """
     # ---------------- colour
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = rc["samples"]
+    scene.cycles.seed = 0
     scene.cycles.use_denoising = True
     scene.cycles.filter_width = 1.5
     scene.render.film_transparent = True
@@ -240,7 +236,8 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
         scene.render.image_settings.media_type = "IMAGE"
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
-    scene.render.filepath = str(out_dir / "render_color.png")
+    scene.render.image_settings.color_depth = "8"
+    scene.render.filepath = str(color_path)
     t0 = time.time()
     bpy.ops.render.render(write_still=True)
     t_color = time.time() - t0
@@ -271,20 +268,21 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
     passes = {}
     t0 = time.time()
     for mode in ("class", "depth", "normal", "bid"):
-        override_materials(bpy, mode, work / "classes.png")
+        override_materials(bpy, mode, class_png)
         scene.render.filepath = str(tmpdir / f"{mode}.exr")
         bpy.ops.render.render(write_still=True)
         passes[mode] = read_exr(tmpdir / f"{mode}.exr")
     # ground-only class pass (buildings + trees hidden) to measure occlusion
     hidden = [ob for ob in bpy.data.objects if ob.name in ("buildings", "trees")]
-    for ob in hidden:
-        ob.hide_render = True
-    override_materials(bpy, "class", work / "classes.png")
-    scene.render.filepath = str(tmpdir / "ground.exr")
-    bpy.ops.render.render(write_still=True)
-    passes["ground"] = read_exr(tmpdir / "ground.exr")
-    for ob in hidden:
-        ob.hide_render = False
+    if hidden:
+        for ob in hidden:
+            ob.hide_render = True
+        override_materials(bpy, "class", class_png)
+        scene.render.filepath = str(tmpdir / "ground.exr")
+        bpy.ops.render.render(write_still=True)
+        passes["ground"] = read_exr(tmpdir / "ground.exr")
+        for ob in hidden:
+            ob.hide_render = False
     log(f"  data passes {time.time() - t0:.1f}s")
     # restore
     for ob in bpy.data.objects:
@@ -295,7 +293,13 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
             ob.hide_render = False
     scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = world_strength
     scene.cycles.max_bounces = 12
+    shutil.rmtree(tmpdir, ignore_errors=True)
+    return passes, t_color, bool(hidden)
 
+
+def write_pass_images(passes, out_dir: Path, px_m: float, blist: dict) -> dict:
+    """Mask, class ids, depth, building ids (+ buildings.json) and edges from the passes.
+    Returns the arrays the caller may still need (ids, depth, alpha, near, far, pal)."""
     ch = passes["class"]
     rgb = np.dstack([find(ch, "R"), find(ch, "G"), find(ch, "B")])
     alpha = find(ch, "A")
@@ -313,20 +317,19 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
 
     valid = alpha > 0.5
     dv = depth[valid]
-    near, far = float(dv.min()), float(dv.max())
+    near, far = (float(dv.min()), float(dv.max())) if dv.size else (0.0, 1.0)
     dn = np.zeros_like(depth)
     dn[valid] = 1.0 - (depth[valid] - near) / max(far - near, 1e-6)
     Image.fromarray((dn * 65535).astype(np.uint16)).save(out_dir / "render_depth16.png")
     Image.fromarray((dn * 255).round().astype(np.uint8)).save(out_dir / "render_depth.png")
 
-    # building IDs: 24-bit RGB code, id = building index + 1, 0 = none
+    # building IDs: 24-bit RGB code, 0 = none
     bc = passes["bid"]
     code = np.dstack([find(bc, "R"), find(bc, "G"), find(bc, "B")])
     code = np.rint(np.clip(code, 0, 1) * 255).astype(np.int64)
+    code[alpha < 0.5] = 0
     bids = (code[..., 0] << 16) | (code[..., 1] << 8) | code[..., 2]
-    bids[alpha < 0.5] = 0
     Image.fromarray(code.astype(np.uint8)).save(out_dir / "render_building_ids.png")
-    blist = {b["id"]: b for b in json.loads((work / "buildings.json").read_text())}
     vis = []
     for k in np.unique(bids[bids > 0]):
         rr, cc = np.nonzero(bids == k)
@@ -342,11 +345,32 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
                 bbox_px=[int(cc.min()), int(rr.min()), int(cc.max()) + 1, int(rr.max()) + 1],
             )
         )
-    write_json(out_dir / "buildings.json", sorted(vis, key=lambda v: -v["pixels"]))
+    write_json(out_dir / "buildings.json", sorted(vis, key=lambda v: (-v["pixels"], v["id"])))
     log(f"  {len(vis)} buildings visible in frame")
 
     e = edges_from(normal, depth, ids, alpha, px_m)
     Image.fromarray(np.where(e, 0, 255).astype(np.uint8)).save(out_dir / "render_edges.png")
+    return dict(ids=ids, depth=depth, alpha=alpha, near=near, far=far, pal=pal)
+
+
+def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, target, info):
+    scene = bpy.context.scene
+    rc = cfg["render"]
+    res = rc["resolution"]
+    if rc.get("metres_per_pixel"):  # fixed map scale (same for every tile)
+        ortho_scale = rc["metres_per_pixel"] * rc["resolution"]
+    else:  # frame the core tile
+        ortho_scale = tile.size * math.sqrt(2) * rc["frame_margin"]
+    cam = setup_camera(bpy, scene, target, azimuth, elevation, ortho_scale, res)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    px_m = ortho_scale / res
+
+    passes, t_color, has_hidden = render_passes(
+        bpy, scene, rc, work / "classes.png", out_dir / "render_color.png"
+    )
+    blist = {b["id"]: b for b in json.loads((work / "buildings.json").read_text())}
+    r = write_pass_images(passes, out_dir, px_m, blist)
+    ids, near, far, pal = r["ids"], r["near"], r["far"], r["pal"]
 
     # ---------------- annotate core outline (projected along terrain)
     from bpy_extras.object_utils import world_to_camera_view
@@ -374,19 +398,18 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
     core_mask = Image.new("L", (res, res), 0)
     ImageDraw.Draw(core_mask).polygon(pts, fill=1)
     core_mask = np.array(core_mask, bool)
-    gch = passes["ground"]
-    g_rgb = np.dstack([find(gch, "R"), find(gch, "G"), find(gch, "B")])
-    g_ids = ((g_rgb[..., None, :] - pal[None, None]) ** 2).sum(-1).argmin(-1)
-    g_ids[find(gch, "A") < 0.5] = 0
-    occl = {}
-    if not hidden:  # single-surface mesh: buildings can't be hidden, no occlusion stat
-        occl = {"note": "not available for mesh scenes"}
-    for k in ((1, 2, 3, 4) if hidden else ()):
-        tot = int(((g_ids == k) & core_mask).sum())
-        vis = int(((ids == k) & (g_ids == k) & core_mask).sum())
-        occl[CLASSES[k][0]] = None if tot == 0 else round(1 - vis / tot, 3)
-    gnd = np.isin(g_ids, (1, 2, 3, 4)) & core_mask
-    if hidden:
+    occl = {"note": "not available for mesh scenes"}
+    if has_hidden:  # single-surface mesh: buildings can't be hidden, no occlusion stat
+        occl = {}
+        gch = passes["ground"]
+        g_rgb = np.dstack([find(gch, "R"), find(gch, "G"), find(gch, "B")])
+        g_ids = ((g_rgb[..., None, :] - pal[None, None]) ** 2).sum(-1).argmin(-1)
+        g_ids[find(gch, "A") < 0.5] = 0
+        for k in (1, 2, 3, 4):
+            tot = int(((g_ids == k) & core_mask).sum())
+            vis = int(((ids == k) & (g_ids == k) & core_mask).sum())
+            occl[CLASSES[k][0]] = None if tot == 0 else round(1 - vis / tot, 3)
+        gnd = np.isin(g_ids, (1, 2, 3, 4)) & core_mask
         occl["all_ground"] = round(
             1.0 - float((np.isin(ids, (1, 2, 3, 4)) & gnd).sum()) / max(int(gnd.sum()), 1), 3
         )
@@ -419,9 +442,6 @@ def render_projection(bpy, cfg, tile, work, out_dir, name, elevation, azimuth, t
             occluded_ground_share_core=occl,
         ),
     )
-    import shutil
-
-    shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 def main():

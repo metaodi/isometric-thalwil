@@ -16,4 +16,5 @@ def test_camera_azimuth_is_pinned():
 
 def test_dimetric_is_exact_2_to_1():
     el = CFG["render"]["projections"]["dimetric"]["elevation_deg"]
-    assert el == pytest.approx(math.degrees(math.atan(0.5)), abs=1e-3)
+    # lines at 45° to the view climb sin(el) px per px -> 2:1 needs 30° (not atan(1/2))
+    assert math.sin(math.radians(el)) == pytest.approx(0.5)

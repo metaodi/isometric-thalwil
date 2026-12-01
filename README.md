@@ -106,11 +106,25 @@ face lands in exactly one chunk. Output per chunk:
 `data/work/areas/<area>/chunks/<E>_<N>/scene.blend` (+ the usual tile files). The mesh
 height offset is pinned per area (`areas.<area>.height_offset_m`) so chunks match.
 
+Frames come from one global pixel lattice per direction (`render.lattice`,
+`render.directions_deg`): 1024 px windows at a 768 px stride, all cameras on one plane.
+
+```bash
+python pipeline/frames.py --area wollishofen --azimuth 36 --list   # lattice.json
+python pipeline/frames.py --area wollishofen --azimuth 36          # all frames (~3.5 min each)
+```
+
+Output: `out/<area>/dimetric_az<AAA>/frames/<id>/` with colour, mask, mask ids, depth,
+`render_depth_cm.png` (depth in 5 cm steps from the shared camera plane), edges, global
+building ids and `frame.json` (camera, chunks, SHA-256 per image). Existing frames are
+skipped; rendering is deterministic, so a re-render gives the same bytes.
+
 To render another tile, pass a centre: `--center E N --name <tile>` (LV95). This works for
 `build_scene.py` and `render.py`. Example (the shore variant below):
 `--center 2685277 1238967 --name bahnhof_shore`.
 
-Render outputs per projection (`dimetric` = 2:1 at 26.565°, `isometric` = 35.264°):
+Render outputs per projection (`dimetric` = 2:1 at 30° since 2026-12-01, 26.565° in the
+results below; `isometric` = 35.264°):
 `render_color.png`, `render_depth.png` (8-bit; `render_depth16.png` is 16-bit, near = white),
 `render_edges.png`, `render_mask.png` (+ `render_mask_ids.png`, legend in `mask_legend.json`),
 and `render_annotated.png`, which outlines the 250 m core inside the 50 m buffer.
@@ -347,6 +361,8 @@ config.yaml           all settings
 pipeline/common.py    config + tile geometry (LV95)
 pipeline/area.py      map area: quarter boundary − lake + edge band + lake strip
 pipeline/chunks.py    area → 500 m scene chunks, global building IDs, one mesh scene per chunk
+pipeline/lattice.py   global pixel lattice per direction (projection, frame windows)
+pipeline/frames.py    frames of an area: list, load the needed chunks, render all passes
 pipeline/fetch.py     STAC lookup + download
 pipeline/build_scene.py  data prep + Blender scene
 pipeline/render.py    orthographic renders + depth/edges/mask + occlusion stats

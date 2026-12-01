@@ -50,7 +50,8 @@ the quarter **Wollishofen** (4.3 km² land, ≈ 6.2 km² with edge band and lake
 the test tile `zh_wollishofen`, shore and slope). Scale to the whole city (≈ 88 km² land)
 only once the pilot map looks right; that run is roughly 20× the pilot.
 
-- [x] **Fix camera and resolution first** (2026-12-02: 2:1 dimetric, 26.565°, 0.345 m/px;
+- [x] **Fix camera and resolution first** (2026-12-02: 2:1 dimetric, 0.345 m/px; elevation
+      corrected to 30° on 2026-12-01, see decisions log;
       style `pixel_chunky_bright`; see decisions log) (Basel's lesson: changing them later means
       redrawing everything). Candidates: 30° elevation at 0.25 m/px (Basel, Toronto) vs. our
       26.565° (2:1) at 0.345 m/px. Render a test area in both before deciding.
@@ -79,14 +80,26 @@ only once the pilot map looks right; that run is roughly 20× the pilot.
       faces. Edge chunks reach past the fetched data (DEM filled by nearest, mesh tiles
       skipped) – harmless outside the render area, but the lattice must stay inside it.
       Per-chunk offset estimates range 45–52 m in forest/lake chunks, so pinning is needed.
-- [ ] **Camera per direction:** pin azimuths in `config.yaml`. Zürich (main direction
+- [x] **Camera per direction:** pin azimuths in `config.yaml` (`render.directions_deg`,
+      2026-12-01). Zürich (main direction
       pinned 2026-12-02): grid-diagonal views 36° / 126° / 216° / 306° (diamond look) and
       grid-aligned views 81° / 171° / 261° / 351° (front-on look). Thalwil would be
       ≈ 10° / 100° / 190° / 280° and ≈ 55° / 145° / 235° / 325°.
-- [ ] **Frame lattice:** one global pixel lattice per direction; frames 1024×1024 at a
+- [x] **Frame lattice:** one global pixel lattice per direction; frames 1024×1024 at a
       768 px stride, moved by whole pixels only. Each frame gets colour, depth, edges,
       class mask and building-ID mask. Render deterministically (same frame = same bytes)
       and store a checksum per frame.
+      Done 2026-12-01: `pipeline/lattice.py` (geometry, matches Blender's camera to the
+      pixel) and `pipeline/frames.py` (`--list`, render, checksums in `frame.json`).
+      Lattice origin fixed in LV95 for all areas (`render.lattice.origin_lv95`), so pilot
+      frames stay valid for the whole city. Extra pass `render_depth_cm.png`: depth from
+      one shared camera plane in 5 cm steps, comparable across frames. Wollishofen at
+      36°: 82 frames, 2–11 chunks each. Test on 3 neighbouring frames: depth and building
+      IDs identical in the 256 px overlaps, class ids differ on 0.05 % (edge pixels),
+      colour by ~1/255 (denoiser); a repeat render is byte-identical. ~3.5 min per frame
+      (chunk loading 1.5–3.5 min, colour ~40 s, data passes ~75 s) → ~5 h per direction;
+      the full 36° run is still to do. Speed-ups for later: load each chunk once per row,
+      fewer material slots for the data passes. (`use_persistent_data` ran out of memory.)
 - [ ] **Stitch** colour / mask / building-ID / edges into one large image per direction;
       build a tile pyramid (512 px WebP) and a minimal viewer with a direction switcher.
 - [ ] **Per-direction stats:** occlusion share (roads, ground), number of frames.
@@ -204,6 +217,8 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-02 | Style `pixel_chunky_bright`; teacher input shrunk ×0.5 and re-enlarged | user choice after style tests; best alignment |
 | 2026-12-02 | Scale 0.345 m/px (1024 px ≈ 353 m) | user choice: more detail than 0.5 m/px, still chunky |
 | 2026-12-02 | Projection 2:1 dimetric (26.565°) | clean 2:1 stair-step lines for the pixel look |
+| 2026-12-01 | Frame lattice anchored at a fixed LV95 origin (2683000/1247000) for all areas; directions pinned 36/126/216/306 + 81/171/261/351 | pilot frames reusable for the whole city; Basel: changing the lattice means redrawing |
+| 2026-12-01 | Dimetric elevation 30° instead of 26.565° (supersedes the line above) | lines at 45° to the view climb sin(el) px/px: 26.565° gave 2.24:1, 30° gives exact 2:1 (checked against Blender); same as Basel/Toronto. Re-confirm the style with 2–3 teacher calls on a 30° frame |
 | 2026-12-02 | Main azimuth 36° for Zürich (other directions 36 + k·90°, 81 + k·90°) | 45° to the street grid, lake side; auto flipped on larger tiles |
 | 2026-12-02 | Start with Stadt Zürich (textured 3D mesh, CC0) instead of Thalwil | the mesh input matches Basel/London/Toronto; Thalwil has none |
 | 2026-12-01 | Adopt the teacher/student method (GPT Image 2.6 teacher → Qwen-Image-2.1-Turbo LoRA, joint latent per direction) | Basel/London/Toronto: consistent, seamless, ≈ $100 for a whole city; see docs/teacher-student.md |
