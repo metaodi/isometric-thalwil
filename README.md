@@ -7,6 +7,8 @@ built from swisstopo open data. Data © swisstopo.
 Gemini, 2 runs × 3 samples each) → comparison page. Per-building colour overrides and a
 building-ID mask are in place for corrections.
 
+Next steps are tracked in [ROADMAP.md](ROADMAP.md); conventions for Claude Code are in [CLAUDE.md](CLAUDE.md).
+
 ## Setup
 
 No system-wide installs. Everything lives in a uv venv, and Blender comes from the
