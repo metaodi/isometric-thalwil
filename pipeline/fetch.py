@@ -19,7 +19,7 @@ import requests
 sys.path.insert(0, str(Path(__file__).parent))
 from common import load_config, tile_from_config, write_json  # noqa: E402
 
-UA = {"User-Agent": "isometric-thalwil-pipeline/0.1"}
+UA = {"User-Agent": "isometric-zurich-pipeline/0.1"}
 
 
 def stac_items(root: str, collection: str, bbox_wgs84) -> list[dict]:

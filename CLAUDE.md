@@ -1,6 +1,7 @@
 # CLAUDE.md
 
-Isometric pixel-art map of Thalwil (ZH) from swisstopo open data. Read `README.md` for
+Isometric maps of Swiss places from open data: first the City of Zürich (textured 3D
+mesh, CC0), originally Thalwil (ZH) from swisstopo data. Read `README.md` for
 how the pipeline works and what was learned so far. Read `ROADMAP.md` for what to do next, and `docs/teacher-student.md` for the
 teacher/student method (Basel/London/Toronto) the roadmap is built on.
 Work on the next unchecked item there, tick it when done, and add decisions to its log.

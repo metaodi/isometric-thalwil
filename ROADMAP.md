@@ -1,7 +1,8 @@
-# Roadmap – isometric Thalwil
+# Roadmap – isometric Zürich
 
-Goal: a zoomable, rotatable isometric pixel-art map of the whole municipality of Thalwil,
-in the spirit of isometric.nyc / tiny.london / basel.isomap.app, built from swisstopo open data.
+Goal: a zoomable, rotatable isometric map in the spirit of isometric.nyc / tiny.london /
+basel.isomap.app. First the City of Zürich, from its textured 3D mesh (CC0). Thalwil, the
+original test area, follows later once a suitable input exists (see Phase 1).
 
 Work through the phases in order. Each phase ends with a **review gate**: look at the
 result and decide before the next phase spends money. Tick boxes as tasks are done and
@@ -24,7 +25,7 @@ record decisions in the "Decisions" log at the bottom.
 
 ---
 
-## Phase 0 – Feasibility test ✅ (done, PR metaodi/isometric-thalwil#2)
+## Phase 0 – Feasibility test ✅ (done, PR metaodi/isometric-zurich#2)
 
 - [x] Pipeline for one tile: fetch → scene → render → stylize → compare
 - [x] 2:1 dimetric vs. true isometric renders, depth / edges / class mask

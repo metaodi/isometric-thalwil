@@ -29,7 +29,7 @@ from pyproj import Transformer
 sys.path.insert(0, str(Path(__file__).parent))
 from common import load_config, tile_from_config  # noqa: E402
 
-UA = {"User-Agent": "isometric-thalwil-pipeline/0.1"}
+UA = {"User-Agent": "isometric-zurich-pipeline/0.1"}
 
 
 class HTTPRangeFile(io.RawIOBase):

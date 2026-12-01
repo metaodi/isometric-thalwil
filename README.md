@@ -1,7 +1,10 @@
-# isometric-thalwil
+# isometric-zurich
 
-Feasibility test for an isometric, SimCity-style pixel-art map of Thalwil (ZH),
-built from swisstopo open data. Data © swisstopo.
+Isometric, hand-drawn-looking maps of Swiss places from open data, in the spirit of
+isometric.nyc / tiny.london / basel.isomap.app. The current focus is the **City of Zürich**,
+using its textured 3D mesh (CC0). The project started as a feasibility test for
+**Thalwil (ZH)** on swisstopo data (LOD2 buildings + orthophoto); that pipeline is still
+here. Data © swisstopo; 3D-Mesh 2025 © Stadt Zürich (CC0).
 
 **Status:** pipeline complete for one tile: fetch → scene → renders → stylize (OpenAI +
 Gemini, 2 runs × 3 samples each) → comparison page. Per-building colour overrides and a
