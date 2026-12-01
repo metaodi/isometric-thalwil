@@ -97,7 +97,7 @@ Then split the area into scene chunks and build one mesh scene per chunk:
 
 ```bash
 python pipeline/chunks.py --area wollishofen --list     # grid + building registry
-python pipeline/chunks.py --area wollishofen            # all chunks (~40 s each)
+python pipeline/chunks.py --area wollishofen --skip-prepare   # rebuild scenes only (~10 s each)
 ```
 
 Chunks are 500 m cells aligned in LV95 (`scene.chunks`), with one Blender origin for the
@@ -105,13 +105,17 @@ whole area. Each building has one global ID and belongs to exactly one chunk; ev
 face lands in exactly one chunk. Output per chunk:
 `data/work/areas/<area>/chunks/<E>_<N>/scene.blend` (+ the usual tile files). The mesh
 height offset is pinned per area (`areas.<area>.height_offset_m`) so chunks match.
+All mesh textures of a scene are packed into one `atlas.jpg` with one material
+(`pipeline/atlas.py`): with ~800 separate images per chunk, appending chunks got slower
+with every image already loaded (minutes per frame). `footprint.npz` lists the occupied
+25 m cells with their height range; `frames.py` selects frames and chunks with it.
 
 Frames come from one global pixel lattice per direction (`render.lattice`,
 `render.directions_deg`): 1024 px windows at a 768 px stride, all cameras on one plane.
 
 ```bash
 python pipeline/frames.py --area wollishofen --azimuth 36 --list   # lattice.json
-python pipeline/frames.py --area wollishofen --azimuth 36          # all frames (~3.5 min each)
+python pipeline/frames.py --area wollishofen --azimuth 36          # all frames (~45 s each)
 ```
 
 Output: `out/<area>/dimetric_az<AAA>/frames/<id>/` with colour, mask, mask ids, depth,
@@ -377,6 +381,7 @@ config.yaml           all settings
 pipeline/common.py    config + tile geometry (LV95)
 pipeline/area.py      map area: quarter boundary − lake + edge band + lake strip
 pipeline/chunks.py    area → 500 m scene chunks, global building IDs, one mesh scene per chunk
+pipeline/atlas.py     texture atlas for mesh scenes (shelf packing, UV remap)
 pipeline/lattice.py   global pixel lattice per direction (projection, frame windows)
 pipeline/frames.py    frames of an area: list, load the needed chunks, render all passes
 pipeline/stitch.py    frames → mosaic per pass, XYZ tile pyramid, viewer.html

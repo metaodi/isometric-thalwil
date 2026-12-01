@@ -112,6 +112,31 @@ def box_px_bounds(view: View, ext, zmin: float, zmax: float):
     return (*cr.min(0), *cr.max(0))
 
 
+def cell_corners(ix, iy, cell: float, zmin, zmax) -> np.ndarray:
+    """Corners (N, 8, 3) of grid cells [ix*cell, (ix+1)*cell) x [iy*cell, ...) between
+    per-cell heights."""
+    ix, iy = np.asarray(ix, float), np.asarray(iy, float)
+    zmin, zmax = np.asarray(zmin, float), np.asarray(zmax, float)
+    out = []
+    for dx in (0, 1):
+        for dy in (0, 1):
+            for z in (zmin, zmax):
+                out.append(np.c_[(ix + dx) * cell, (iy + dy) * cell, z])
+    return np.stack(out, axis=1)
+
+
+def cells_px_bounds(view: View, corners: np.ndarray) -> np.ndarray:
+    """Lattice bbox (N, 4) = (col0, row0, col1, row1) of each cell's corners (N, 8, 3)."""
+    cr = view.project(corners.reshape(-1, 3)).reshape(-1, 8, 2)
+    return np.c_[cr.min(1), cr.max(1)]
+
+
+def overlaps(bounds: np.ndarray, win) -> np.ndarray:
+    """Which bboxes (N, 4) overlap the window (col0, row0, col1, row1)."""
+    b = np.atleast_2d(bounds)
+    return (b[:, 0] < win[2]) & (b[:, 2] > win[0]) & (b[:, 1] < win[3]) & (b[:, 3] > win[1])
+
+
 def clip_range_ok(offsets, distance: float, clip_start: float, clip_end: float) -> bool:
     """True if points at these plane offsets lie inside the camera's clip range when
     the camera sits `distance` in front of the lattice plane."""

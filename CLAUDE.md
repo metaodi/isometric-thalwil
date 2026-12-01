@@ -24,7 +24,7 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
   - `python pipeline/make_compare.py` → `out/compare.html`
   - Map area chunks: `python pipeline/chunks.py --area AREA [--list] [--only CHUNK ...]`
   - Frames: `python pipeline/frames.py --area AREA --azimuth AZ [--list] [--only ID ...]
-    [--limit N]` (~3.5 min per frame; run long jobs in the background)
+    [--limit N]` (~45 s per frame; run long jobs in the background)
   - Stitch: `python pipeline/stitch.py --area AREA --azimuth AZ [--no-tiles]` → mosaic,
     tiles, `out/<area>/viewer.html` (view via `python -m http.server --directory out`)
   - Stadt Zürich mesh: `python pipeline/mesh_index.py index|fetch --center E N` (or

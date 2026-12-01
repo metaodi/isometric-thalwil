@@ -99,8 +99,13 @@ only once the pilot map looks right; that run is roughly 20× the pilot.
       IDs identical in the 256 px overlaps, class ids differ on 0.05 % (edge pixels),
       colour by ~1/255 (denoiser); a repeat render is byte-identical. ~3.5 min per frame
       (chunk loading 1.5–3.5 min, colour ~40 s, data passes ~75 s) → ~5 h per direction;
-      Full 36° run done (82 frames, 4 parts of ~20). Speed-ups for later: load each chunk once per row,
-      fewer material slots for the data passes. (`use_persistent_data` ran out of memory.)
+      Full 36° run done (82 frames, 4 parts of ~20). (`use_persistent_data` ran out of
+      memory.) Sped up on 2026-12-01: one texture atlas + one material per chunk instead of
+      ~800 images (appending got slower with every ID already loaded: 0.8 s → 11.5 s for
+      the 4th chunk). Now chunks load in 0–1 s and a frame takes 27–54 s (was 67–231 s);
+      compared with the previous frames: colour mean |diff| 0.5/255 (JPEG re-encode), class
+      / building ids / edges differ on ≤ 0.02 %, depth on 0.0001 %; repeat renders
+      byte-identical. ~1 h per direction.
 - [x] **Stitch** colour / mask / building-ID / edges into one large image per direction;
       build a tile pyramid (512 px WebP) and a minimal viewer with a direction switcher.
       Done 2026-12-01: `pipeline/stitch.py` → `mosaic/` (colour, mask, class ids, building
@@ -123,10 +128,11 @@ only once the pilot map looks right; that run is roughly 20× the pilot.
       (silhouette pixels); 2–4 % differ by one 5 cm step (float32 at 20 km ≈ 2 mm).
       36° re-rendered and re-stitched on 2026-12-01: the map now fills the area outline
       (Entlisberg, Leimbach); old frames kept in `frames_clipped_3km/` for comparison.
-- [ ] **Per-direction stats:** occlusion share (roads, ground), number of frames. After
-      the fix 11 of 82 frames at 36° still see < 1 % (corners where a chunk's box reaches
-      in but its mesh does not: lake, city border); cheap to skip with a per-chunk mesh
-      footprint instead of the chunk box.
+- [ ] **Per-direction stats:** occlusion share (roads, ground), number of frames. Frame
+      and chunk selection now use each chunk's mesh footprint (occupied 25 m cells with
+      their height range) instead of the chunk box: 36° 82 → 74 frames (the 8 dropped were
+      all empty), at most 9 instead of 11 chunks per frame. Frames per direction: 36° 74,
+      126° 74, 216° 71, 306° 70, 81° 75, 171° 67, 261° 69, 351° 69.
 
 **Review gate 1:** look at the plain maps. Decide: 4 or 8 directions, elevation,
 resolution, input source. After this gate these are frozen.
@@ -242,6 +248,7 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-02 | Scale 0.345 m/px (1024 px ≈ 353 m) | user choice: more detail than 0.5 m/px, still chunky |
 | 2026-12-02 | Projection 2:1 dimetric (26.565°) | clean 2:1 stair-step lines for the pixel look |
 | 2026-12-01 | Frame lattice anchored at a fixed LV95 origin (2683000/1247000) for all areas; directions pinned 36/126/216/306 + 81/171/261/351 | pilot frames reusable for the whole city; Basel: changing the lattice means redrawing |
+| 2026-12-01 | One texture atlas per mesh chunk; frames selected by mesh footprint | appending ~800 images per chunk was quadratic in Blender (minutes per frame); footprint drops frames that see nothing |
 | 2026-12-01 | Cameras 20 km in front of the lattice plane, clip at 40 km; depth stored relative to the lattice plane with a per-frame base | 3 km cut off the far side of Wollishofen; plane offsets of the city stay within ±8 km in every direction |
 | 2026-12-01 | Stitch: nearest-frame-centre ownership; XYZ tiles aligned to the global lattice, native zoom 7, colour WebP q90 / mask lossless, empty tiles not written | no blending needed (seam ratio ≈ 1); tiles reusable when the area grows to the city |
 | 2026-12-01 | Dimetric elevation 30° instead of 26.565° (supersedes the line above) | lines at 45° to the view climb sin(el) px/px: 26.565° gave 2.24:1, 30° gives exact 2:1 (checked against Blender); same as Basel/Toronto. Style re-confirmed on `zh_wollishofen` at 30° (3 GPT Image 2.6 calls, `pixel_chunky_bright`): same look; shift 1.4–2.4 px (26.565°: 2.0), zoom ≤ 0.005 % (0.12 %), depth-edge recall 0.59–0.62 (0.63), flat share 0.22–0.24 (0.16), hue 5–7° (4°) |

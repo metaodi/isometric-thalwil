@@ -106,6 +106,12 @@ scene:
   chunks: {size_m: 500, buffer_m: 75}
   mesh:
     veg_min_height_m: 2.0
+    # All mesh textures of a tile/chunk go into one atlas (pipeline/atlas.py): ~800
+    # separate images made appending chunks in frames.py take minutes per frame.
+    atlas_gutter_px: 2
+    atlas_jpeg_quality: 95
+    # Mesh footprint for frame selection: occupied cells with their height range.
+    footprint_cell_m: 25
     # Ellipsoid -> LN02 offset of the mesh. null = estimate per tile/chunk (median of
     # mesh-minus-DEM on ground faces). Pin one value per area so chunks match exactly.
     height_offset_m: null

@@ -38,10 +38,13 @@ from lattice import (  # noqa: E402
     View,
     box_corners,
     box_px_bounds,
+    cell_corners,
+    cells_px_bounds,
     clip_range_ok,
     frame_id,
     frame_window,
     frames_for_region,
+    overlaps,
     screen_region,
 )
 
@@ -67,8 +70,15 @@ def plan_lattice(cfg: dict, area_name: str, azimuth: float) -> dict:
             raise SystemExit(f"chunk {c['name']} not built – run chunks.py --area {area_name}")
         info = json.loads(info_path.read_text())
         c["zmin"], c["zmax"] = info["dem_min"], info["dem_max"] + margin
-        c["px_bounds"] = box_px_bounds(view, c["ext"], c["zmin"], c["zmax"])
-        off = view.plane_offset(box_corners(c["ext"], c["zmin"], c["zmax"]))
+        fp_path = root / "chunks" / c["name"] / "footprint.npz"
+        if fp_path.exists():  # occupied mesh cells with their own height range
+            f = np.load(fp_path)
+            corners = cell_corners(f["ix"], f["iy"], float(f["cell_m"]), f["zmin"], f["zmax"])
+            c["px_bounds"] = cells_px_bounds(view, corners)
+        else:  # older chunk builds: the chunk box up to the DEM maximum + margin
+            corners = box_corners(c["ext"], c["zmin"], c["zmax"])[None]
+            c["px_bounds"] = np.array([box_px_bounds(view, c["ext"], c["zmin"], c["zmax"])])
+        off = view.plane_offset(corners.reshape(-1, 3))
         c["offset"] = (float(off.min()), float(off.max()))
         zlo.append(info["dem_min"])
         zhi.append(info["dem_max"])
@@ -78,14 +88,7 @@ def plan_lattice(cfg: dict, area_name: str, azimuth: float) -> dict:
     frames = []
     for r, c in frames_for_region(region, fp, st):
         win = frame_window(r, c, fp, st)
-        need = [
-            ch
-            for ch in chunks["chunks"]
-            if ch["px_bounds"][0] < win[2]
-            and ch["px_bounds"][2] > win[0]
-            and ch["px_bounds"][1] < win[3]
-            and ch["px_bounds"][3] > win[1]
-        ]
+        need = [ch for ch in chunks["chunks"] if overlaps(ch["px_bounds"], win).any()]
         if not need:  # the area polygon reaches in, but no chunk geometry does
             continue
         frames.append(

@@ -34,8 +34,24 @@ from pyproj import Transformer
 from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).parent))
+from atlas import atlas_uv, build_atlas  # noqa: E402
 from build_scene import CLASSES, log, prepare  # noqa: E402
 from common import load_config, tile_from_config, write_json  # noqa: E402
+
+
+def mesh_footprint(V: np.ndarray, cell: float) -> dict:
+    """Occupied cells (LV95 cell indices ix = floor(E / cell), iy likewise) of a vertex
+    cloud with the height range per cell."""
+    ix = np.floor(V[:, 0] / cell).astype(np.int64)
+    iy = np.floor(V[:, 1] / cell).astype(np.int64)
+    keys, inv = np.unique(np.c_[ix, iy], axis=0, return_inverse=True)
+    inv = inv.ravel()
+    zmin = np.full(len(keys), np.inf)
+    zmax = np.full(len(keys), -np.inf)
+    np.minimum.at(zmin, inv, V[:, 2])
+    np.maximum.at(zmax, inv, V[:, 2])
+    return dict(ix=keys[:, 0], iy=keys[:, 1], zmin=zmin, zmax=zmax)
+
 
 GL_TYPES = {
     5120: np.int8,
@@ -248,6 +264,22 @@ def build(cfg: dict, tile, work: Path, skip_prepare: bool = False, chunk: dict |
         + ", ".join(f"{CLASSES[k][0]}={np.mean(fcls == k):.1%}" for k in range(1, 7))
     )
 
+    # ---- texture atlas (one image per scene) and mesh footprint
+    mc = cfg["scene"].get("mesh", {})
+    imgs = [np.asarray(Image.open(tf).convert("RGB")) for tf in texfiles]
+    atlas, pos = build_atlas(imgs, mc.get("atlas_gutter_px", 2))
+    vtex = np.zeros(len(V), np.int64)
+    vtex[F.ravel()] = np.repeat(MI, 3)
+    sizes = [(im.shape[1], im.shape[0]) for im in imgs]
+    UVa = atlas_uv(UV, vtex, pos, sizes, atlas.shape[1], atlas.shape[0])
+    atlas_path = work / "atlas.jpg"
+    Image.fromarray(atlas).save(atlas_path, quality=mc.get("atlas_jpeg_quality", 95))
+    log(f"atlas: {len(imgs)} textures -> {atlas.shape[1]}x{atlas.shape[0]} px")
+    del imgs, atlas
+    cell = mc.get("footprint_cell_m", 25)
+    fp = mesh_footprint(V, cell)
+    np.savez_compressed(work / "footprint.npz", cell_m=cell, **fp)
+
     # ---- Blender scene
     import bpy
 
@@ -263,28 +295,27 @@ def build(cfg: dict, tile, work: Path, skip_prepare: bool = False, chunk: dict |
     li = np.empty(len(me.loops), np.int32)
     me.loops.foreach_get("vertex_index", li)
     uvl = me.uv_layers.new(name="photo")
-    uvl.data.foreach_set("uv", np.c_[UV[li, 0], 1.0 - UV[li, 1]].ravel().astype(np.float32))
+    uvl.data.foreach_set("uv", UVa[li].ravel().astype(np.float32))
     ob = bpy.data.objects.new(me.name, me)
     scene.collection.objects.link(ob)
-    for i, tf in enumerate(texfiles):
-        m = bpy.data.materials.new(f"{name}_tex{i:05d}" if chunk else f"tex{i:05d}")
-        m.use_nodes = True
-        nt = m.node_tree
-        for n in list(nt.nodes):
-            nt.nodes.remove(n)
-        out = nt.nodes.new("ShaderNodeOutputMaterial")
-        em = nt.nodes.new("ShaderNodeEmission")
-        tex = nt.nodes.new("ShaderNodeTexImage")
-        tex.image = bpy.data.images.load(str(tf.resolve()))
-        tex.extension = "EXTEND"
-        uvn = nt.nodes.new("ShaderNodeUVMap")
-        uvn.uv_map = "photo"
-        nt.links.new(uvn.outputs["UV"], tex.inputs["Vector"])
-        nt.links.new(tex.outputs["Color"], em.inputs["Color"])
-        nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
-        m["mask_class"] = "mesh"
-        me.materials.append(m)
-    me.polygons.foreach_set("material_index", MI)
+    m = bpy.data.materials.new(f"{name}_atlas" if chunk else "atlas")
+    m.use_nodes = True
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    em = nt.nodes.new("ShaderNodeEmission")
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(str(atlas_path.resolve()))
+    tex.image.name = f"{name}_atlas" if chunk else "atlas"
+    tex.extension = "EXTEND"
+    uvn = nt.nodes.new("ShaderNodeUVMap")
+    uvn.uv_map = "photo"
+    nt.links.new(uvn.outputs["UV"], tex.inputs["Vector"])
+    nt.links.new(tex.outputs["Color"], em.inputs["Color"])
+    nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
+    m["mask_class"] = "mesh"
+    me.materials.append(m)
     pal = np.array([CLASSES[i][1] for i in range(len(CLASSES))], np.float32) / 255.0
     a = me.attributes.new("class_color", "FLOAT_COLOR", "FACE")
     a.data.foreach_set("color", np.c_[pal[fcls], np.ones(len(fcls), np.float32)].ravel())
@@ -303,6 +334,9 @@ def build(cfg: dict, tile, work: Path, skip_prepare: bool = False, chunk: dict |
         mesh_level=mcfg["level"],
         height_offset_estimate_m=offset_est,
         origin_lv95=[ox, oy],
+        mesh_textures=len(texfiles),
+        mesh_zmin=float(V[:, 2].min()),
+        mesh_zmax=float(V[:, 2].max()),
         **({"chunk": chunk["name"], "chunk_core": chunk["core"]} if chunk else {}),
     )
     write_json(work / "scene_info.json", info)

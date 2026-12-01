@@ -98,3 +98,16 @@ def test_box_corners():
     c = box_corners([0, 0, 2, 3], 10, 20)
     assert c.shape == (8, 3)
     assert c.min(0).tolist() == [0, 0, 10] and c.max(0).tolist() == [2, 3, 20]
+
+
+def test_cells_px_bounds_and_overlaps():
+    from lattice import View, box_px_bounds, cell_corners, cells_px_bounds, overlaps
+
+    view = View(36, 30, 0.345, (2683000, 1247000))
+    c = cell_corners([107320], [49880], 25.0, [420.0], [450.0])
+    assert c.shape == (1, 8, 3)
+    b = cells_px_bounds(view, c)[0]
+    ref = box_px_bounds(view, [2683000, 1247000, 2683025, 1247025], 420, 450)
+    assert b.tolist() == pytest.approx(list(ref))
+    assert overlaps(b[None], [b[0] - 1, b[1] - 1, b[0] + 1, b[1] + 1]).tolist() == [True]
+    assert overlaps(b[None], [b[2], b[1], b[2] + 10, b[3]]).tolist() == [False]
