@@ -171,6 +171,23 @@ python pipeline/render.py --center 2682662 1244681 --name zh_wollishofen
 - Test tile `zh_wollishofen` (Bahnhof Wollishofen, the same left-shore railway as
   Thalwil): 400 mesh tiles, 380k triangles. A colour render takes about 15 s.
 
+### Teacher test on the mesh (2026-12-02)
+
+`python pipeline/stylize.py --tile zh_wollishofen --providers openai --prompt teacher --tag teacher --samples 4`
+sends only the render, with the technique-only prompt from `config.yaml → stylize.prompts`
+plus a water sentence from the class mask. Results: 3 of 4 calls succeeded (one proxy
+connection reset). Each call is ~45 s, 1,217 input / 1,756 output tokens.
+
+- The drawings are **building-exact**: every house, the high-rise, crane, construction pit
+  and station roofs stay in place. No invented water or trains. This is a big step
+  from the LOD2 tests, where small houses were reshuffled.
+- `python pipeline/checks.py --tile zh_wollishofen`: shift 0.8–1.0 px, zoom ≈ 0.1 %
+  (Basel's limits: 1 px / 0.2 %), median building hue change < 4°. The structure, water
+  and photo-copy measures are not calibrated yet; the render itself fails them. They need
+  the self-test from ROADMAP Phase 2.
+- The style is a flat illustration with dark outlines, close to Basel, less blocky than
+  classic pixel art.
+
 ## Correcting buildings
 
 1. Find the building: `out/<tile>/<projection>/buildings.json` lists every visible building

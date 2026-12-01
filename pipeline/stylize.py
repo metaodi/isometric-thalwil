@@ -24,6 +24,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
 import requests
 from PIL import Image
 
@@ -138,6 +139,8 @@ def main():
     ap.add_argument("--projection", default="dimetric")
     ap.add_argument("--providers", nargs="*", default=["openai", "gemini"])
     ap.add_argument("--samples", type=int)
+    ap.add_argument("--prompt", choices=["default", "teacher"], default="default",
+                    help="'teacher': technique-only prompt, render only, per-frame water sentence")
     ap.add_argument("--tag", default="", help="label added to output names, e.g. 'light'")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -151,12 +154,20 @@ def main():
     bg = sc.get("input_background")
 
     images = [("render_color.png", png_bytes(src / "render_color.png", bg))]
-    images += [(f, png_bytes(src / f)) for f in sc.get("extra_inputs", []) if (src / f).exists()]
+    if args.prompt == "default":
+        images += [(f, png_bytes(src / f)) for f in sc.get("extra_inputs", []) if (src / f).exists()]
     tag = f"_{args.tag}" if args.tag else ""
     Image.open(io.BytesIO(images[0][1])).save(dst / f"input{tag}_color.png")
-    prompt = " ".join(sc["prompt"].split())
-    if sc.get("background_prompt"):
-        prompt += " " + " ".join(sc["background_prompt"].split())
+    if args.prompt == "teacher":
+        tp = sc["prompts"]
+        ids = np.asarray(Image.open(src / "render_mask_ids.png"))
+        water_share = float((ids == 3).mean())
+        prompt = " ".join(" ".join(tp[k].split()) for k in
+                          ("teacher", "water_some" if water_share > 0.001 else "water_none", "background"))
+    else:
+        prompt = " ".join(sc["prompt"].split())
+        if sc.get("background_prompt"):
+            prompt += " " + " ".join(sc["background_prompt"].split())
     if len(images) > 1:
         prompt += (" The first image is the scene to redraw. The following images are guides for the same "
                    "view: " + ", ".join(f[0].replace("render_", "").replace(".png", "") for f in images[1:])
@@ -180,6 +191,7 @@ def main():
             t0 = time.time()
             rec = dict(ts=datetime.now(timezone.utc).isoformat(), tile=tile, projection=args.projection,
                        provider=prov, model=model, sample=i, tag=args.tag, prompt=prompt,
+                       prompt_profile=args.prompt,
                        background=bg,
                        inputs=[f for f, _ in images])
             try:

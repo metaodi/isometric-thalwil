@@ -83,15 +83,17 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
 - [ ] **Teacher choice on a few frames** (≤ 10 frames × candidates): GPT Image 2.6/2.5,
       Nano Banana 2.1, Gemini 3 Pro Image. Expected winner: GPT Image 2.6 (Basel, Toronto
       and our own test).
-- [ ] **Prompt rewrite: how to draw, never what.** Fidelity first (add/remove nothing, same
+- [x] **Prompt rewrite: how to draw, never what.** Fidelity first (add/remove nothing, same
       pixel), flat colours with thin dark outlines, 2–3 tones per area, every area keeps its
       hue, no text. One allowed change: summer foliage on leaf-off trees. Remove all nouns
       (lake, SBB train, …) from `config.yaml`.
-- [ ] **Per-frame truth sentence** from the class mask, e.g. "WATER IN THIS VIEW: none."
+- [x] **Per-frame truth sentence** from the class mask, e.g. "WATER IN THIS VIEW: none."
 - [ ] **Frame selection** balanced over place types: old village core, low-rise residential,
       large modern blocks, rail/station, lake shore and lake, forest/parks, hillside
       vineyards/fields. Frames from all main directions.
-- [ ] **Automatic checks** (`pipeline/checks.py`) against our own render data:
+- [ ] **Automatic checks** (`pipeline/checks.py`, first version: position/zoom work;
+      structure, water, photo-copy and colour thresholds still uncalibrated – the render
+      itself fails them) against our own render data:
       position (≤ 1 px shift, ≤ 0.2 % zoom), structure (≥ ~87 % of depth edges drawn),
       water (class mask), colour per building (building-ID mask + render colour),
       trees (green where vegetation, no green elsewhere), photo-copy (flat-pixel share),
@@ -172,5 +174,6 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-11-30 | Building IDs = EGID (fallback gml:id) | official ID, look-up on map.geo.admin.ch |
 | 2026-11-30 | Gemini key via `x-goog-api-key` network secret | Bearer only works on the OpenAI-compatible endpoint |
 | 2026-12-01 | Corrections primarily in 3D (`overrides.yaml`), image redraws only for landmarks | multiple view directions |
+| 2026-12-02 | Teacher test on `zh_wollishofen` (mesh): GPT Image 2.6 (sunburst) with the technique-only prompt, 3 drawings | building-exact, no invented water, ≤ 1 px shift / ≈ 0.1 % zoom, hue kept (< 4°); style = flat illustration with outlines |
 | 2026-12-02 | Start with Stadt Zürich (textured 3D mesh, CC0) instead of Thalwil | the mesh input matches Basel/London/Toronto; Thalwil has none |
 | 2026-12-01 | Adopt the teacher/student method (GPT Image 2.6 teacher → Qwen-Image-2.1-Turbo LoRA, joint latent per direction) | Basel/London/Toronto: consistent, seamless, ≈ $100 for a whole city; see docs/teacher-student.md |

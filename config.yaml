@@ -110,6 +110,28 @@ stylize:
     Swiss lakeside town: pitched tiled roofs, white and pastel facades, red-and-white SBB
     train at the station, lake in calm blue with subtle pixel dithering. No text, no people
     labels, no perspective distortion, no vignette.
+  # Teacher prompt (teacher/student method, docs/teacher-student.md): describes HOW to
+  # draw, never WHAT. No nouns for scene content. Used with `stylize.py --prompt teacher`,
+  # which sends only the render and appends a per-frame water sentence from the class mask.
+  prompts:
+    teacher: >-
+      Redraw this image as an illustration. Fidelity comes first: add nothing, remove
+      nothing, and keep every shape, edge and outline at exactly the same pixel position,
+      size and angle as in the input. Do not move, zoom, crop or rotate the image.
+      Drawing technique: flat colour areas with thin, crisp dark outlines, two to three
+      tones per area for light and shade, clean and simple shapes, in the manner of a
+      1990s isometric city-building game. Every area keeps its own hue from the input;
+      only simplify its texture. No readable text, letters, numbers or logos. No added
+      vignette, frame, border or perspective change.
+    water_none: >-
+      WATER IN THIS VIEW: none. Nothing in this view is water, so nothing in it uses a
+      water colour.
+    water_some: >-
+      WATER IN THIS VIEW: only where the input already shows water; everything else is
+      not water.
+    background: >-
+      The plain light-grey area around the scene is empty background: keep it plain light
+      grey and empty.
   # Extra reference images sent alongside render_color.png where supported.
   extra_inputs: [render_edges.png, render_depth.png]
   # Background colour composited under the transparent render before upload.
@@ -139,3 +161,14 @@ stylize:
       prefer: [gemini-nano-banana-2.1, gemini-3-pro-image, gemini-3.1-flash-image, gemini-2.5-flash-image]
       aspect_ratio: "1:1"
       price_per_1m_tokens: {input: null, output_image: null}
+
+# Automatic checks for teacher drawings (pipeline/checks.py). Starting values from
+# Basel; to be tuned with a self-test (ROADMAP Phase 2).
+checks:
+  max_shift_px: 1.0
+  max_zoom_pct: 0.2
+  min_depth_edge_recall: 0.87
+  max_water_outside: 0.005
+  min_flat_share: 0.45
+  max_building_hue_deg: 40
+  max_buildings_hue_off: 0.15
