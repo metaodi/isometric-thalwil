@@ -22,7 +22,7 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -264,7 +264,7 @@ def main():
             seed = 1000 + i
             t0 = time.time()
             rec = dict(
-                ts=datetime.now(timezone.utc).isoformat(),
+                ts=datetime.now(UTC).isoformat(),
                 tile=tile,
                 projection=args.projection,
                 provider=prov,

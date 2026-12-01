@@ -38,6 +38,25 @@ uv run --env-file .env python pipeline/stylize.py --dry-run
 
 All settings are in `config.yaml`: tile, data sources, scene, camera, prompt and models.
 
+### Code checks and CI
+
+Formatting is [black](https://black.readthedocs.io/), linting is
+[ruff](https://docs.astral.sh/ruff/), tests are [pytest](https://pytest.org/) in `tests/`
+(configured in `pyproject.toml`, line length 100). They are dev dependencies, so `uv sync`
+installs them. Before committing:
+
+```bash
+uv run black .
+uv run ruff check --fix .
+uv run pytest
+```
+
+The tests cover the pure helpers (tile geometry, camera azimuth, data selection, model
+resolution, pixelation, shift measurement) and the pinned camera decisions in
+`config.yaml`. They need no data, network, API keys or Blender. GitHub Actions
+(`.github/workflows/ci.yml`) runs the same three checks on every push to `main` and on pull
+requests, without installing `bpy`. There is no deploy step.
+
 ## Steps
 
 | step | command | output |

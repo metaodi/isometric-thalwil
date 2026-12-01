@@ -32,7 +32,7 @@ def stac_items(root: str, collection: str, bbox_wgs84) -> list[dict]:
         r.raise_for_status()
         d = r.json()
         items += d["features"]
-        url = next((l["href"] for l in d.get("links", []) if l["rel"] == "next"), None)
+        url = next((lk["href"] for lk in d.get("links", []) if lk["rel"] == "next"), None)
         params = None  # next link already carries the query
     return items
 

@@ -28,3 +28,30 @@ dependencies = [
 [tool.uv]
 # Script pipeline in pipeline/, not an installable package.
 package = false
+
+[dependency-groups]
+dev = [
+    "black>=26.10.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.black]
+line-length = 100
+target-version = ["py313"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+# pipeline/ modules import each other as top-level modules (first-party for isort)
+src = ["pipeline"]
+
+[tool.ruff.lint]
+# pyflakes, pycodestyle, isort, bugbear, pyupgrade; line length is black's job
+select = ["F", "E", "W", "I", "B", "UP"]
+# B905: zip(strict=) is not enforced; several zips pair Blender slots on purpose
+ignore = ["E501", "B905"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["pipeline"]

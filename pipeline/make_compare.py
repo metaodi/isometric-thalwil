@@ -120,7 +120,11 @@ def main():
     out = cfg["paths"]["out"]
     runs = []
     if (out / "runs.jsonl").exists():
-        runs = [json.loads(l) for l in (out / "runs.jsonl").read_text().splitlines() if l.strip()]
+        runs = [
+            json.loads(line)
+            for line in (out / "runs.jsonl").read_text().splitlines()
+            if line.strip()
+        ]
     data = {}
     for tile in sorted(p for p in out.iterdir() if p.is_dir()):
         for proj in sorted(p for p in tile.iterdir() if p.is_dir()):

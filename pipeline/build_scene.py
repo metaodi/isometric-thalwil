@@ -17,8 +17,8 @@ That is a pure translation of LV95, so nothing is reprojected.
 from __future__ import annotations
 
 import argparse
-import json
 import glob
+import json
 import sys
 import time
 import zipfile
@@ -89,7 +89,7 @@ def parse_citygml(zip_paths, ext, cache: Path):
         "gml": "http://www.opengis.net/gml",
         "gen": "http://www.opengis.net/citygml/generics/2.0",
     }
-    B = "{%s}" % ns["bldg"]
+    B = f"{{{ns['bldg']}}}"
     x0, y0, x1, y1 = ext
     verts, tris, cls, bid, meta = [], [], [], [], []
     nv = 0
@@ -140,7 +140,7 @@ def parse_citygml(zip_paths, ext, cache: Path):
                     egid = b.find(".//gen:*[@name='EGID']/gen:value", ns)
                     meta.append(
                         (
-                            b.get("{%s}id" % ns["gml"]),
+                            b.get(f"{{{ns['gml']}}}id"),
                             kind,
                             float(mh.text) if mh is not None else np.nan,
                             egid.text.strip() if egid is not None and egid.text else "",
@@ -148,7 +148,7 @@ def parse_citygml(zip_paths, ext, cache: Path):
                     )
                     for surf_tag, c in (("RoofSurface", 0), ("WallSurface", 1)):
                         for s in b.iter(B + surf_tag):
-                            for poly in s.iter("{%s}Polygon" % ns["gml"]):
+                            for poly in s.iter(f"{{{ns['gml']}}}Polygon"):
                                 ext_el = poly.find("gml:exterior//gml:posList", ns)
                                 holes = [
                                     ring(h) for h in poly.findall("gml:interior//gml:posList", ns)
@@ -234,8 +234,8 @@ def find_trees(x, y, z, dem, dem_res, ext, tcfg, ortho, ortho_res):
 
 # --------------------------------------------------------------------------- roads
 def road_raster(work_root, raw, ext, res, shape, buffer_m):
-    from pyogrio.raw import read as ogr_read
     import shapely
+    from pyogrio.raw import read as ogr_read
     from rasterio import features
     from shapely.geometry import box
 
@@ -339,7 +339,7 @@ def prepare(cfg, tile, work: Path):
     classes[water] = 3
     has_water = bool(water.any())
     log(
-        f"  class shares: "
+        "  class shares: "
         + ", ".join(f"{CLASSES[k][0]}={np.mean(classes == k):.1%}" for k in (1, 2, 3, 4))
     )
     lut = np.array([CLASSES[i][1] for i in range(len(CLASSES))], np.uint8)

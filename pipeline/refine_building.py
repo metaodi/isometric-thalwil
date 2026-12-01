@@ -19,19 +19,18 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageFilter
 from scipy import ndimage
 
-import sys
-
 sys.path.insert(0, str(Path(__file__).parent))
-from common import load_config  # noqa: E402
 import stylize  # noqa: E402
+from common import load_config  # noqa: E402
 
 PROMPT = (
     "Edit only the marked region of the first image (an isometric pixel-art city tile). "
@@ -163,7 +162,7 @@ def main():
     )
 
     rec = dict(
-        ts=datetime.now(timezone.utc).isoformat(),
+        ts=datetime.now(UTC).isoformat(),
         tile=args.tile,
         projection=args.projection,
         provider=args.provider,

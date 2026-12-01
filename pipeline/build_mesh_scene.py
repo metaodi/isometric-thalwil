@@ -20,8 +20,6 @@ visible geometry is the photogrammetric mesh instead of LOD2 + orthophoto drape.
 from __future__ import annotations
 
 import argparse
-import glob
-import io
 import json
 import struct
 import sys

@@ -77,7 +77,7 @@ def read_member(session: requests.Session, url: str, entry: dict) -> bytes:
         url, headers={"Range": f"bytes={start}-{start + entry['csize'] - 1}"}, timeout=300
     ).content
     if len(data) != entry["csize"]:
-        raise IOError(f"short read for {entry['name']}")
+        raise OSError(f"short read for {entry['name']}")
     return zlib.decompress(data, -15) if entry["method"] == 8 else data
 
 

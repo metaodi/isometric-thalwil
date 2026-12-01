@@ -24,6 +24,9 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
   - Stadt Zürich mesh: `python pipeline/mesh_index.py index|fetch --center E N`, then
     `python pipeline/build_mesh_scene.py --center E N --name TILE` (instead of build_scene.py)
 - After editing `overrides.yaml`: run `build_scene.py --skip-prepare`, then `render.py`.
+- Before committing code: `uv run black .`, `uv run ruff check --fix .`, `uv run pytest`
+  (same as CI). New pure helpers get a test in `tests/`; tests must not need data, network,
+  keys or `bpy` (CI doesn't install it), so keep `import bpy` inside functions.
 
 ## Conventions
 

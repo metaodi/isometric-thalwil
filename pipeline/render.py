@@ -108,7 +108,6 @@ def setup_light(bpy, scene, sun_cfg, world_strength, cam_az):
 
 def override_materials(bpy, mode, class_png):
     """Swap every material for a flat emission: class colour, view depth or normal."""
-    cache = {}
 
     def emission(name, rgb=None, image=None, special=None):
         m = bpy.data.materials.get(name)
