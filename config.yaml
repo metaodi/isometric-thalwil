@@ -274,12 +274,19 @@ stylize:
       size: 1024x1024
       quality: high
       price_per_1m_tokens: {input_text: null, input_image: null, output_image: null}
+      # Per-call estimates for the spending cap while prices are null. Deliberately on
+      # the high side; replace with values from the pricing page.
+      est_usd_per_call: {default: 0.08, gpt-image-2.6-sunburst: 0.06}
     gemini:
       enabled: true
       model: null
       prefer: [gemini-nano-banana-2.1, gemini-3-pro-image, gemini-3.1-flash-image, gemini-2.5-flash-image]
       aspect_ratio: "1:1"
       price_per_1m_tokens: {input: null, output_image: null}
+      est_usd_per_call: {default: 0.10, gemini-3-pro-image: 0.15}
+  # Hard dollar limit per stylize.py run (override with --max-usd).
+  budget:
+    max_usd_per_run: 5.0
 
 # Automatic checks for teacher drawings (pipeline/checks.py). Starting values from
 # Basel; to be tuned with a self-test (ROADMAP Phase 2).

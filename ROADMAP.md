@@ -193,9 +193,27 @@ the pilot are rendered and stitched (`out/wollishofen/viewer.html`).
 Goal: ~350–400 checked render→drawing pairs plus ~20 held-out frames.
 Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
 
-- [ ] **Teacher choice on a few frames** (≤ 10 frames × candidates): GPT Image 2.6/2.5,
+- [x] **Teacher choice on a few frames** (≤ 10 frames × candidates): GPT Image 2.6/2.5,
       Nano Banana 2.1, Gemini 3 Pro Image. Expected winner: GPT Image 2.6 (Basel, Toronto
       and our own test).
+      Done 2026-12-02: 8 frames (`selections/teacher_choice`) × 4 models, 1 sample each,
+      32 calls, ≈ $3.12 (estimates; prices still null). Contact sheets
+      `selections/teacher_choice_{sheet,detail}.jpg` (`pipeline/teacher_sheet.py`).
+      **Winner: GPT Image 2.6 (sunburst)**, the only one that draws real pixel art in every
+      place type (outlines, flat 2–3 tones, trees as crowns); keeps the background and the
+      open lake plain. Weak points: shift 1–2 px on every frame (others ≤ 0.3 px except
+      2.5), zoom 2.9 % on a frame that is half background (306° r-003_c+012) and 0.4 %
+      on two more; adds some tree crowns on meadows. GPT Image 2.5: dithered, turns the
+      lake into a blue pattern with invented dots, zoom 5.6 % on the lake. Nano Banana
+      2.1: mostly a filtered photo (flat share = render's, 0.09), invents a water strip
+      (126° r-001_c-013) and a train. Gemini 3 Pro Image: posterised, few details; on the
+      forest frame it shrank the image into a frame (zoom 7.3 %). All Gemini outputs
+      sit within 0.2 px. Both Gemini models and GPT 2.5 copy the mesh tile seams on the
+      open lake as hard colour patches (input problem for the lake handling, Phase 3).
+      Checks as expected not yet usable: everything is rejected, the render itself
+      fails recall (0.32–0.66) and flat share – calibrate in the self-test.
+      Consequence for the checks: GPT 2.6's 1–2 px shift is systematic, so measure it
+      and shift the drawing back (sub-pixel) before judging, instead of rejecting.
 - [x] **Prompt rewrite: how to draw, never what.** Fidelity first (add/remove nothing, same
       pixel), flat colours with thin dark outlines, 2–3 tones per area, every area keeps its
       hue, no text. One allowed change: summer foliage on leaf-off trees. Remove all nouns
@@ -204,6 +222,15 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
 - [ ] **Frame selection** balanced over place types: old village core, low-rise residential,
       large modern blocks, rail/station, lake shore and lake, forest/parks, hillside
       vineyards/fields. Frames from all main directions.
+      Tool done 2026-12-02: `pipeline/select_frames.py` gives every rendered frame a place
+      type from its class and building-ID masks (open_lake, shore, forest_park,
+      large_blocks, residential, open_ground, mixed; < 50 % visible = none) and picks
+      round robin over types, least-used direction first, no overlapping windows in one
+      direction; rail / old core by hand (`--include AZ:ID`). Wollishofen, 8 directions:
+      577 frames → residential 159, forest_park 102, shore 45, open_lake 28, mixed 10,
+      large_blocks 3, too empty 230. Teacher-choice set (`selections/teacher_choice`):
+      8 frames, one per direction (residential ×2, one with the rail line; large blocks
+      ×2; shore; forest; open lake; park). Still open: the ~400-frame training set.
 - [ ] **Automatic checks** (`pipeline/checks.py`, first version: position/zoom work;
       structure, water, photo-copy and colour thresholds still uncalibrated – the render
       itself fails them) against our own render data:
@@ -214,7 +241,15 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
 - [ ] **Self-test of the checks:** damage good drawings on purpose (shift, zoom, delete/invent
       a block, grey water, orange roofs) and confirm the right check fires; tune thresholds
       in both directions.
-- [ ] **Spending cap** in `stylize.py` (hard dollar limit per run), every call in `runs.jsonl`.
+- [x] **Spending cap** in `stylize.py` (hard dollar limit per run), every call in `runs.jsonl`.
+      Done 2026-12-02: `--max-usd` (default `stylize.budget.max_usd_per_run` = $5); each
+      call is charged its real cost, or `est_usd_per_call` while prices are null (failed
+      calls too); a call only starts if its estimate still fits. The plan (calls,
+      estimate) is printed first, also with `--dry-run`. `runs.jsonl` gains
+      `charged_usd`, `run_spent_usd` and the frame's `render_sha256`. `stylize.py --area
+      A --selection S` draws lattice frames (teacher prompt, output
+      `<frame>/teacher/<model>_<i>.png`); `--providers openai=MODEL …` compares several
+      models per provider; `checks.py --area A --selection S` checks them.
 - [ ] Replaces `score.py` with the check metrics.
 
 **Review gate 2:** contact sheets of accepted and rejected pairs. Is the style right?
@@ -271,7 +306,7 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 
 - 4 or 8 directions? (Gate 1)
 - Final pixel density: 0.345 m/px (≈ 29 px per 10 m house) or coarser for a chunkier look?
-- Teacher: GPT Image 2.6 confirmed? (Gate 2)
+- Teacher: GPT Image 2.6 chosen 2026-12-02 on 8 frames; confirm at gate 2 on the full set.
 - Qwen Research License (student weights) is non-commercial only; fine for a fan project,
   relevant if the map is ever used commercially.
 - Licence of the final map (depends on sources: swisstopo OGD is fine; Mapillary CC BY-SA
@@ -304,4 +339,6 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-01 | Dimetric elevation 30° instead of 26.565° (supersedes the line above) | lines at 45° to the view climb sin(el) px/px: 26.565° gave 2.24:1, 30° gives exact 2:1 (checked against Blender); same as Basel/Toronto. Style re-confirmed on `zh_wollishofen` at 30° (3 GPT Image 2.6 calls, `pixel_chunky_bright`): same look; shift 1.4–2.4 px (26.565°: 2.0), zoom ≤ 0.005 % (0.12 %), depth-edge recall 0.59–0.62 (0.63), flat share 0.22–0.24 (0.16), hue 5–7° (4°) |
 | 2026-12-02 | Main azimuth 36° for Zürich (other directions 36 + k·90°, 81 + k·90°) | 45° to the street grid, lake side; auto flipped on larger tiles |
 | 2026-12-02 | Start with Stadt Zürich (textured 3D mesh, CC0) instead of Thalwil | the mesh input matches Basel/London/Toronto; Thalwil has none |
+| 2026-12-02 | Teacher: GPT Image 2.6 (sunburst), after 8 lattice frames × 4 models | only real pixel art in all place types; Gemini models filter/posterise the photo and invent water; GPT 2.5 dithers and patterns the lake. Its 1–2 px shift is to be corrected, not rejected |
+| 2026-12-02 | Hard spending cap per `stylize.py` run ($5 default) with per-call estimates while prices are unknown | CLAUDE.md: no paid run beyond what was asked; a failed loop must not burn money |
 | 2026-12-01 | Adopt the teacher/student method (GPT Image 2.6 teacher → Qwen-Image-2.1-Turbo LoRA, joint latent per direction) | Basel/London/Toronto: consistent, seamless, ≈ $100 for a whole city; see docs/teacher-student.md |

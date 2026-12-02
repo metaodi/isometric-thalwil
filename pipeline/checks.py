@@ -13,12 +13,18 @@ Compares each drawing in out/<tile>/<projection>/stylized/ with its render:
   check: a filtered photo is not flat, pixel art mostly is).
 * colour: per building (ID mask), the hue difference between render and drawing.
 Writes stylized/checks.json and prints a table. Thresholds are in config.yaml (checks).
+
+    python pipeline/checks.py --area wollishofen --selection teacher_choice
+
+checks every selected frame's <frame>/teacher/ drawings (summary in
+selections/<name>_checks.json).
 """
 
 from __future__ import annotations
 
 import argparse
 import colorsys
+import json
 import sys
 from pathlib import Path
 
@@ -64,17 +70,8 @@ def phase_shift(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
     return float(dy), float(dx)
 
 
-def main():
-    ap = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
-    ap.add_argument("--tile", required=True)
-    ap.add_argument("--projection", default="dimetric")
-    ap.add_argument("--glob", default="*teacher*.png")
-    args = ap.parse_args()
-    cfg = load_config()
-    th = cfg.get("checks", {})
-    d = cfg["paths"]["out"] / args.tile / args.projection
+def check_dir(d: Path, sub: str, pattern: str, th: dict) -> list[dict]:
+    """Check every drawing d/sub/<pattern> against the render in d; writes checks.json."""
     rgba = np.asarray(Image.open(d / "render_color.png").convert("RGBA"))
     valid = rgba[..., 3] > 127
     inner = ndimage.binary_erosion(valid, iterations=6)
@@ -102,7 +99,7 @@ def main():
     r_edge = edge_mag(gray(render))
 
     rows = []
-    files = sorted((d / "stylized").glob(args.glob))
+    files = sorted((d / sub).glob(pattern))
     ref = [f for f in files if f.name.startswith("input")]
     files = ref[:1] + [f for f in files if not f.name.startswith("input")]
     for f in files:
@@ -187,12 +184,46 @@ def main():
             res["reference"] = True
         rows.append(res)
 
-    write_json(d / "stylized" / "checks.json", rows)
-    hdr = f"{'output':26s} {'shift':>6s} {'zoom%':>6s} {'recall':>7s} {'invent':>7s} {'water':>7s} {'flat':>6s} {'hue°':>6s}  result"
+    if rows:
+        write_json(d / sub / "checks.json", rows)
+    return rows
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("--tile")
+    ap.add_argument("--area", help="lattice frames: drawings in <frame>/teacher/")
+    ap.add_argument("--selection", help="frames from out/<area>/selections/NAME.json")
+    ap.add_argument("--projection", default="dimetric")
+    ap.add_argument("--glob", default=None, help="default: *teacher*.png (tile), *.png (frames)")
+    args = ap.parse_args()
+    cfg = load_config()
+    th = cfg.get("checks", {})
+    if args.area:
+        base = cfg["paths"]["out"] / args.area
+        sel = json.loads((base / "selections" / f"{args.selection}.json").read_text())
+        jobs = [
+            (base / f"{args.projection}_az{int(fr['az']):03d}" / "frames" / fr["id"], "teacher")
+            for fr in sel["selected"]
+        ]
+        pattern = args.glob or "*.png"
+    else:
+        jobs = [(cfg["paths"]["out"] / args.tile / args.projection, "stylized")]
+        pattern = args.glob or "*teacher*.png"
+    rows = []
+    for d, sub in jobs:
+        for r in check_dir(d, sub, pattern, th):
+            r["frame"] = f"{d.parent.parent.name[-5:]}/{d.name}" if args.area else args.tile
+            rows.append(r)
+    if args.area:
+        write_json(base / "selections" / f"{args.selection}_checks.json", rows)
+    hdr = f"{'frame':18s} {'output':34s} {'shift':>6s} {'zoom%':>6s} {'recall':>7s} {'invent':>7s} {'water':>7s} {'flat':>6s} {'hue':>6s}  result"
     print(hdr)
     for r in rows:
         print(
-            f"{r['output']:26s} {r['shift_px']:6.2f} {r['zoom_pct']:6.3f} {r['depth_edge_recall']:7.3f} "
+            f"{r['frame'][:18]:18s} {r['output'][:34]:34s} {r['shift_px']:6.2f} {r['zoom_pct']:6.3f} {r['depth_edge_recall']:7.3f} "
             f"{r['invented_edges']:7.3f} {r['water_colour_outside_water']:7.4f} {r['flat_share']:6.3f} "
             f"{(r['building_hue_median_deg'] if r['building_hue_median_deg'] is not None else float('nan')):6.1f}  "
             f"{'(reference: the render itself)' if r.get('reference') else 'OK' if r['accepted'] else 'REJECT: ' + ', '.join(r['fails'])}"
