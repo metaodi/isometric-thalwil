@@ -123,6 +123,9 @@ def parse_citygml(zip_paths, ext, cache: Path):
             with z.open(gml) as fh:
                 for _, b in etree.iterparse(fh, tag=B + "Building", huge_tree=True):
                     poslists = b.findall(".//gml:posList", ns)
+                    if not poslists:  # building without geometry (seen in Oerlikon)
+                        b.clear()
+                        continue
                     # quick bbox test on first coordinates of each list
                     xy = np.array([p.text.split()[:2] for p in poslists], dtype=float)
                     # keep buildings whose centroid lies inside the extent

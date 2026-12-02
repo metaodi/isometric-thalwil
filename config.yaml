@@ -27,14 +27,17 @@ areas:
     quartiere: [11, 12, 13, 14, 42, 51]  # Rathaus, Hochschulen, Lindenhof, City, Langstrasse, Gewerbeschule
     edge_band_m: 150
     lake_strip_m: 300
+    height_offset_m: 47.84  # median of 3 chunk estimates 47.81-47.87 (2026-12-02)
   oerlikon:                # large modern blocks, station
     quartiere: [115]
     edge_band_m: 150
     lake_strip_m: 300
+    height_offset_m: 47.42  # 47.36-47.42
   hoengg:                  # hillside, vineyards, Limmat
     quartiere: [101]
     edge_band_m: 150
     lake_strip_m: 300
+    height_offset_m: 47.53  # 47.42-47.54
   stadt_zuerich:
     quartiere: all
     edge_band_m: 150
