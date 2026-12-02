@@ -38,6 +38,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
 from common import load_config  # noqa: E402
+from model_input import render_to_input  # noqa: E402
 
 OPENAI = "https://api.openai.com/v1"
 GEMINI = "https://generativelanguage.googleapis.com/v1beta"
@@ -222,7 +223,14 @@ def parse_models(specs: list[str]) -> list[tuple[str, str | None]]:
 def build_request(src: Path, sc: dict, args) -> tuple[list[tuple[str, bytes]], str]:
     """Input images and prompt for one render directory (tile or lattice frame)."""
     bg = sc.get("input_background")
-    images = [("render_color.png", png_bytes(src / "render_color.png", bg))]
+    if args.prompt == "teacher":  # same input convention as the student (model_input.py)
+        rgba = np.asarray(Image.open(src / "render_color.png").convert("RGBA"))
+        ids_path = src / "render_mask_ids.png"
+        ids = np.asarray(Image.open(ids_path)) if ids_path.exists() else None
+        rgb = render_to_input(rgba, ids, sc)
+        images = [("render_color.png", png_bytes_im(Image.fromarray(rgb)))]
+    else:
+        images = [("render_color.png", png_bytes(src / "render_color.png", bg))]
     if args.input_scale != 1.0:
         im0 = Image.open(io.BytesIO(images[0][1]))
         w0, h0 = im0.size
@@ -401,6 +409,7 @@ def main():
                         else None
                     ),
                     background=bg,
+                    water_tint=sc.get("water_tint") if args.prompt == "teacher" else None,
                     inputs=[f for f, _ in images],
                 )
                 cost = None

@@ -49,6 +49,7 @@ from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).parent))
 from common import load_config, write_json  # noqa: E402
+from model_input import hsv, water_coloured  # noqa: E402,F401
 
 WATER, VEG, ROAD, BUILDING, ROOF, GROUND = 3, 4, 2, 5, 6, 1
 
@@ -131,17 +132,6 @@ def unshift(rgb: np.ndarray, dy: float, dx: float) -> np.ndarray:
     for c in range(rgb.shape[2]):
         out[..., c] = ndimage.shift(rgb[..., c].astype(float), (-dy, -dx), order=1, mode="nearest")
     return np.clip(out + 0.5, 0, 255).astype(np.uint8)
-
-
-def hsv(rgb: np.ndarray) -> np.ndarray:
-    """HSV with hue in degrees and saturation / value in 0..1."""
-    a = np.asarray(Image.fromarray(rgb).convert("HSV")).astype(float)
-    return np.stack([a[..., 0] * 360 / 255, a[..., 1] / 255, a[..., 2] / 255], -1)
-
-
-def water_coloured(h: np.ndarray) -> np.ndarray:
-    """Blue to teal, clearly saturated (lake in the render is ~180 deg)."""
-    return (h[..., 0] >= 165) & (h[..., 0] <= 250) & (h[..., 1] >= 0.3) & (h[..., 2] >= 0.15)
 
 
 def green(h: np.ndarray) -> np.ndarray:

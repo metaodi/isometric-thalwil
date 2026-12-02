@@ -212,6 +212,15 @@ stylize:
   # Teacher input: shrink the render to this factor and re-enlarge with hard pixels
   # before upload (best alignment in the style tests).
   teacher_input_scale: 0.5
+  # Water areas that don't look like water are mixed towards one water colour before
+  # upload (teacher and student, pipeline/model_input.py): rivers are grey-brown in
+  # the mesh texture and were drawn as meadow. Areas already >= keep_if_water_share
+  # water-coloured (the lake) stay as rendered: tinting the lake lost its shallows.
+  water_tint:
+    enabled: true
+    colour: [45, 120, 150]
+    strength: 0.7
+    keep_if_water_share: 0.5
   styles:
     illustration: >-
       Drawing style: flat colour areas with thin, crisp dark outlines, two to three tones

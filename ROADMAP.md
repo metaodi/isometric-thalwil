@@ -218,6 +218,18 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
       hue, no text. One allowed change: summer foliage on leaf-off trees. Remove all nouns
       (lake, SBB train, …) from `config.yaml`.
 - [x] **Per-frame truth sentence** from the class mask, e.g. "WATER IN THIS VIEW: none."
+- [x] **Water tint in the model input** (2026-12-02, `pipeline/model_input.py`,
+      `stylize.water_tint`): water areas of the class mask that don't look like water in
+      the render are mixed 70 % towards one water colour before upload. The Sihl is
+      grey-brown in the mesh and GPT 2.6 drew it as meadow (water lost 1.0 on all 3
+      river frames); with the tint 0.00–0.02, the river is drawn as water (4 calls,
+      $0.24; `selections/water_tint_compare.jpg`). Tinting the lake too made it one flat
+      blue without the lighter shallow-water band (user preferred the lake before), so
+      each connected water area that is already ≥ 50 % water-coloured (the lake) stays
+      as rendered (`keep_if_water_share`). Checked: lake inputs are byte-identical to the
+      first run, river inputs to the tint test. The lake keeps its mesh tile-seam
+      patches; handle them with the lake (Phase 3). The student must get the same input
+      (`render_to_input`), see Phase 3.
 - [ ] **Frame selection** balanced over place types: old village core, low-rise residential,
       large modern blocks, rail/station, lake shore and lake, forest/parks, hillside
       vineyards/fields. Frames from all main directions.
@@ -282,7 +294,8 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 
 - [ ] **Training setup:** ai-toolkit, Qwen-Image-2.1-Turbo (int8) + Turbo training adapter,
       LoRA rank 32, lr 1e-4, batch 1, 1024 px, ~3,000 steps, checkpoint every 500.
-      Input convention: render with 2 px red frame + infill prompt (London/NYC).
+      Input convention: render with 2 px red frame + infill prompt (London/NYC), made
+      with `model_input.render_to_input` (background + water tint) like the teacher input.
       Include some half-render/half-drawing inputs so the LoRA can extend finished areas.
 - [ ] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour
       distance. Don't just take the last one.
@@ -360,5 +373,6 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-02 | Start with Stadt Zürich (textured 3D mesh, CC0) instead of Thalwil | the mesh input matches Basel/London/Toronto; Thalwil has none |
 | 2026-12-02 | Teacher: GPT Image 2.6 (sunburst), after 8 lattice frames × 4 models | only real pixel art in all place types; Gemini models filter/posterise the photo; GPT 2.5 dithers and patterns the lake. Its 1–2 px shift is to be corrected, not rejected |
 | 2026-12-02 | Checks relative to the frame's own render; teacher shift ≤ 4 px is undone, not rejected; water truth = class mask | absolute thresholds failed the render itself; GPT 2.6 shifts 1–2 px every time; the Sihl looks grey-brown in the mesh |
+| 2026-12-02 | Water tint (70 % towards one water colour) on water areas that don't look like water, in every model input; the lake stays as rendered | rivers look grey-brown in the mesh and were drawn as meadow; a tinted lake lost its shallows (user preferred the untinted lake) |
 | 2026-12-02 | Hard spending cap per `stylize.py` run ($5 default) with per-call estimates while prices are unknown | CLAUDE.md: no paid run beyond what was asked; a failed loop must not burn money |
 | 2026-12-01 | Adopt the teacher/student method (GPT Image 2.6 teacher → Qwen-Image-2.1-Turbo LoRA, joint latent per direction) | Basel/London/Toronto: consistent, seamless, ≈ $100 for a whole city; see docs/teacher-student.md |

@@ -31,9 +31,12 @@ def label_for(r: dict | None) -> str:
     if r is None:
         return ""
     verdict = "OK" if r["accepted"] else "x " + ",".join(r["fails"])
+    rr = r.get("recall_ratio")
+    wl = r.get("water_lost")
     return (
-        f"shift {r['shift_px']:.1f} zoom {r['zoom_pct']:.2f}% rec {r['depth_edge_recall']:.2f} "
-        f"flat {r['flat_share']:.2f}  {verdict}"
+        f"shift {r['shift_px']:.1f}>{r['residual_shift_px']:.1f} zoom {r['zoom_pct']:.2f}% "
+        f"rec {'-' if rr is None else f'{rr:.2f}'} wlost {'-' if wl is None else f'{wl:.2f}'} "
+        f"dc {r['detail_corr']:.2f}  {verdict}"
     )
 
 
