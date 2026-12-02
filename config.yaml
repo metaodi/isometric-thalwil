@@ -22,6 +22,19 @@ areas:
     # edges). Median of the per-chunk estimates 47.39 / 47.42 / 47.49 m (2026-12-01);
     # the geoid itself varies only ~5 cm across the quarter.
     height_offset_m: 47.42
+  # Extra areas for the teacher training set (Phase 2): place types Wollishofen lacks.
+  innenstadt:              # old town, Limmat, lake front, main station and track field
+    quartiere: [11, 12, 13, 14, 42, 51]  # Rathaus, Hochschulen, Lindenhof, City, Langstrasse, Gewerbeschule
+    edge_band_m: 150
+    lake_strip_m: 300
+  oerlikon:                # large modern blocks, station
+    quartiere: [115]
+    edge_band_m: 150
+    lake_strip_m: 300
+  hoengg:                  # hillside, vineyards, Limmat
+    quartiere: [101]
+    edge_band_m: 150
+    lake_strip_m: 300
   stadt_zuerich:
     quartiere: all
     edge_band_m: 150

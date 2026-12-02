@@ -1,6 +1,6 @@
 """Phase 2 – contact sheet of teacher drawings: one row per frame, render + one column per model.
 
-    python pipeline/teacher_sheet.py --area wollishofen --selection teacher_choice [--thumb 384]
+    python pipeline/teacher_sheet.py --selection teacher_choice [--thumb 384]
 
 Reads selections/<name>.json and, if present, selections/<name>_checks.json (from
 checks.py) and writes selections/<name>_sheet.jpg plus a detail crop sheet
@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).parent))
 from common import load_config  # noqa: E402
+from select_frames import frame_dir, frame_label, load_selection  # noqa: E402
 
 BG = (236, 236, 232)
 
@@ -44,16 +45,15 @@ def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("--area", required=True)
     ap.add_argument("--selection", required=True)
     ap.add_argument("--projection", default="dimetric")
     ap.add_argument("--thumb", type=int, default=384)
     ap.add_argument("--crop", type=int, default=256)
     args = ap.parse_args()
     cfg = load_config()
-    base = cfg["paths"]["out"] / args.area
-    seldir = base / "selections"
-    sel = json.loads((seldir / f"{args.selection}.json").read_text())["selected"]
+    out_root = cfg["paths"]["out"]
+    seldir = out_root / "selections"
+    sel = load_selection(out_root, args.selection)
     ck_path = seldir / f"{args.selection}_checks.json"
     checks = {}
     if ck_path.exists():
@@ -62,7 +62,7 @@ def main():
 
     rows, models = [], []
     for fr in sel:
-        d = base / f"{args.projection}_az{int(fr['az']):03d}" / "frames" / fr["id"]
+        d = frame_dir(out_root, fr, args.projection)
         drawings = sorted(
             p for p in (d / "teacher").glob("*.png") if not p.name.startswith("input")
         )
@@ -96,7 +96,7 @@ def main():
                     im = im.crop((o, o, o + size, o + size))
                 sheet.paste(im, (j * size, y + 14))
                 if j:
-                    key = (f"{d.parent.parent.name[-5:]}/{d.name}", p.name)
+                    key = (frame_label(d), p.name)
                     dr.text(
                         (j * size + 2, y + 14 + size + 2),
                         label_for(checks.get(key))[: size // 6],

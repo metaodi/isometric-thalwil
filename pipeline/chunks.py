@@ -65,6 +65,28 @@ def grid_origin(chunks: list[dict], size: float) -> tuple[float, float]:
     return (round((x0 + x1) / 2 / size) * size, round((y0 + y1) / 2 / size) * size)
 
 
+# Written while building a mesh chunk, never read when rendering: the per-tile texture
+# copies (merged into atlas.jpg), Blender's backup of the scene and the orthophoto drape
+# (only the LOD2 path uses it). Together ~60 % of a chunk.
+PRUNABLE = ("mesh_tex", "scene.blend1", "ortho.png")
+
+
+def prune_chunk(work: Path) -> int:
+    """Delete the PRUNABLE intermediates of a built chunk; returns the bytes freed."""
+    freed = 0
+    for name in PRUNABLE:
+        p = work / name
+        if p.is_dir():
+            for f in p.iterdir():
+                freed += f.stat().st_size
+                f.unlink()
+            p.rmdir()
+        elif p.exists():
+            freed += p.stat().st_size
+            p.unlink()
+    return freed
+
+
 def subset_buildings(verts, tris, cls, bid, meta, keep_ids: np.ndarray):
     """swissBUILDINGS3D arrays reduced to the buildings `keep_ids` (0-based, sorted);
     building index i of the result is keep_ids[i]."""
@@ -101,6 +123,9 @@ def main() -> None:
     ap.add_argument("--list", action="store_true", help="grid + registry only, build nothing")
     ap.add_argument("--only", nargs="*", help="build only these chunks")
     ap.add_argument("--skip-prepare", action="store_true")
+    ap.add_argument(
+        "--prune", action="store_true", help="delete intermediates not needed for rendering"
+    )
     args = ap.parse_args()
 
     from build_mesh_scene import build
@@ -206,6 +231,9 @@ def main() -> None:
         )
         info = build(cfg, tile, work, args.skip_prepare, chunk)
         write_json(work / "buildings.json", [registry[i] for i in touch])
+        if args.prune:
+            freed = prune_chunk(work)
+            log(f"pruned {freed / 1e6:.0f} MB of intermediates")
         log(
             f"chunk {c['name']} done in {time.time() - t0:.0f} s, "
             f"height offset estimate {info['height_offset_estimate_m']:.2f} m"

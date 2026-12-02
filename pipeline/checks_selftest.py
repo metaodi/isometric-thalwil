@@ -1,6 +1,6 @@
 """Phase 2 – self-test of the teacher checks: damage good drawings on purpose.
 
-    python pipeline/checks_selftest.py --area wollishofen --selection teacher_choice \
+    python pipeline/checks_selftest.py --selection teacher_choice \
         [--model gpt-image-2.6-sunburst] [--save]
 
 For every frame of the selection, the model's drawing (shift undone) is the "ok" case;
@@ -38,6 +38,7 @@ from checks import (  # noqa: E402
     thresholds,
 )
 from common import load_config, write_json  # noqa: E402
+from select_frames import frame_label  # noqa: E402
 
 BG = (236, 236, 232)
 
@@ -190,7 +191,6 @@ def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument("--area", required=True)
     ap.add_argument("--selection", required=True)
     ap.add_argument("--projection", default="dimetric")
     ap.add_argument("--model", default="gpt-image-2.6-sunburst")
@@ -199,14 +199,14 @@ def main():
     cfg = load_config()
     th = thresholds(cfg)
     rows = []
-    for d in selection_dirs(cfg, args.area, args.selection, args.projection):
+    for d in selection_dirs(cfg, args.selection, args.projection):
         f = d / "teacher" / f"{args.model}_0.png"
         if not f.exists():
             continue
         rd = RenderData(d, th)
         raw = load_drawing(f, rd.rgb.shape[1::-1])
         _, base = check_drawing(rd, raw, th)  # shift undone
-        frame = f"{d.parent.parent.name[-5:]}/{d.name}"
+        frame = frame_label(d)
         for name, (fn, expect) in DAMAGES.items():
             img = fn(base, rd)
             if img is None:
@@ -218,10 +218,10 @@ def main():
                 (d / "selftest").mkdir(exist_ok=True)
                 Image.fromarray(img).save(d / "selftest" / f"{name}.png")
             print(
-                f"{frame:18s} {name:17s} {'ok ' if caught else 'MISS'} fails={res['fails']}",
+                f"{frame:32s} {name:17s} {'ok ' if caught else 'MISS'} fails={res['fails']}",
                 flush=True,
             )
-    out = cfg["paths"]["out"] / args.area / "selections" / f"{args.selection}_selftest.json"
+    out = cfg["paths"]["out"] / "selections" / f"{args.selection}_selftest.json"
     write_json(out, rows)
 
     print("\nper damage: caught / applicable   (other checks that fired)")

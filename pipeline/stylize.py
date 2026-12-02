@@ -1,7 +1,7 @@
 """Step 4 – send a render to image-editing models and save the stylised outputs.
 
     python pipeline/stylize.py --tile bahnhof --projection dimetric [--dry-run]
-    python pipeline/stylize.py --area wollishofen --selection teacher_choice \
+    python pipeline/stylize.py --selection teacher_choice \
         --providers openai openai=gpt-image-2.5-sunburst gemini [--max-usd 5] [--dry-run]
 
 * Inputs: render_color.png (composited on a flat background) plus the extra
@@ -12,8 +12,8 @@
   (first entry of `prefer` that exists, unless `model` is set).
 * Every call is appended to out/runs.jsonl: prompt, model, seed, latency,
   token usage and cost (if prices are configured).
-* --area: lattice frames (from a selections/*.json of select_frames.py or --frames
-  AZ:ID) with the teacher prompt; drawings go to <frame>/teacher/<model>[_tag]_<i>.png.
+* Lattice frames: --selection NAME (out/selections/NAME.json of select_frames.py)
+  or --frames AREA:AZ:ID, with the teacher prompt; drawings go to <frame>/teacher/<model>[_tag]_<i>.png.
 * Spending cap: every run has a hard dollar limit (--max-usd, default
   stylize.budget.max_usd_per_run); calls are charged their real cost or, without
   prices, est_usd_per_call. The plan (calls, estimate) is printed before anything runs.
@@ -39,6 +39,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from common import load_config  # noqa: E402
 from model_input import render_to_input  # noqa: E402
+from select_frames import frame_dir, frame_key, frame_label, load_selection  # noqa: E402
 
 OPENAI = "https://api.openai.com/v1"
 GEMINI = "https://generativelanguage.googleapis.com/v1beta"
@@ -271,21 +272,24 @@ def build_request(src: Path, sc: dict, args) -> tuple[list[tuple[str, bytes]], s
 
 
 def frame_sources(cfg: dict, args) -> list[tuple[str, Path, Path]]:
-    """(label, render dir, output dir) for --selection / --frames on a lattice area."""
-    base = cfg["paths"]["out"] / args.area
-    pairs = []
+    """(label, render dir, output dir) for --selection / --frames (lattice frames)."""
+    out_root = cfg["paths"]["out"]
+    frames = []
     if args.selection:
-        sel = json.loads((base / "selections" / f"{args.selection}.json").read_text())
-        pairs += [(fr["az"], fr["id"]) for fr in sel["selected"]]
+        frames += load_selection(out_root, args.selection)
     for spec in args.frames or []:
-        az, _, fid = spec.partition(":")
-        pairs.append((float(az), fid))
+        parts = spec.split(":")
+        if len(parts) == 2:  # AZ:ID in --area
+            if not args.area:
+                raise SystemExit(f"--frames {spec}: give AREA:AZ:ID or --area")
+            parts = [args.area, *parts]
+        frames.append(dict(area=parts[0], az=float(parts[1]), id=parts[2]))
     out = []
-    for az, fid in pairs:
-        d = base / f"{args.projection}_az{int(az):03d}" / "frames" / fid
+    for fr in frames:
+        d = frame_dir(out_root, fr, args.projection)
         if not (d / "render_color.png").exists():
-            raise SystemExit(f"frame {az:g}:{fid} not rendered ({d})")
-        out.append((f"az{int(az):03d}/{fid}", d, d / "teacher"))
+            raise SystemExit(f"frame {frame_key(fr)} not rendered ({d})")
+        out.append((frame_label(d), d, d / "teacher"))
     return out
 
 
@@ -296,8 +300,8 @@ def main():
     )
     ap.add_argument("--config")
     ap.add_argument("--tile", default=None)
-    ap.add_argument("--area", help="lattice frames of this area instead of a tile")
-    ap.add_argument("--selection", help="frames from out/<area>/selections/NAME.json")
+    ap.add_argument("--area", help="area for --frames given as AZ:ID")
+    ap.add_argument("--selection", help="frames from out/selections/NAME.json")
     ap.add_argument("--frames", nargs="*", help="frames as AZ:FRAME_ID, e.g. 36:r-006_c-005")
     ap.add_argument("--projection", default="dimetric")
     ap.add_argument(
@@ -312,7 +316,7 @@ def main():
         choices=["default", "teacher"],
         default=None,
         help="'teacher': technique-only prompt, render only, per-frame water sentence "
-        "(default for --area, otherwise 'default')",
+        "(default for lattice frames, otherwise 'default')",
     )
     ap.add_argument("--style", help="style preset from config stylize.styles (teacher prompt only)")
     ap.add_argument(
@@ -327,11 +331,12 @@ def main():
     args = ap.parse_args()
     cfg = load_config(args.config)
     sc = cfg["stylize"]
+    lattice = bool(args.selection or args.frames)
     if args.prompt is None:
-        args.prompt = "teacher" if args.area else "default"
+        args.prompt = "teacher" if lattice else "default"
     if args.input_scale is None:  # teacher default from config, otherwise none
         args.input_scale = sc.get("teacher_input_scale", 1.0) if args.prompt == "teacher" else 1.0
-    if args.area:
+    if lattice:
         sources = frame_sources(cfg, args)
         n = args.samples or 1
     else:
@@ -340,7 +345,7 @@ def main():
         sources = [(tile, src, src / "stylized")]
         n = args.samples or sc["samples_per_model"]
     if not sources:
-        raise SystemExit("nothing to draw: give --tile, or --area with --selection/--frames")
+        raise SystemExit("nothing to draw: give --tile, --selection or --frames")
     bg = sc.get("input_background")
     tag = f"_{args.tag}" if args.tag else ""
     log = cfg["paths"]["out"] / "runs.jsonl"
@@ -393,7 +398,7 @@ def main():
                 rec = dict(
                     ts=datetime.now(UTC).isoformat(),
                     tile=label,
-                    area=args.area,
+                    area=src.parent.parent.parent.name if lattice else None,
                     render_sha256=sha,
                     projection=args.projection,
                     provider=prov,
@@ -420,7 +425,7 @@ def main():
                     else:
                         img, usage, used_seed = gemini_edit(key, model, prompt, images, mcfg, seed)
                         cost = gemini_cost(usage, mcfg.get("price_per_1m_tokens"))
-                    name = f"{model}{tag}_{i}.png" if args.area else f"{prov}{tag}_{i}.png"
+                    name = f"{model}{tag}_{i}.png" if lattice else f"{prov}{tag}_{i}.png"
                     out = dst / name
                     Image.open(io.BytesIO(img)).save(out)
                     rec.update(

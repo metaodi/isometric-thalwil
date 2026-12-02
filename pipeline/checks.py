@@ -1,6 +1,6 @@
 """Automatic checks for teacher drawings (ROADMAP Phase 2).
 
-    python pipeline/checks.py --area wollishofen --selection teacher_choice [--glob '*.png']
+    python pipeline/checks.py --selection teacher_choice [--glob '*.png']
     python pipeline/checks.py --tile zh_wollishofen [--glob 'openai_teacher_*.png']
 
 Each drawing is compared with its own render data (colour, depth in cm, class mask,
@@ -50,6 +50,7 @@ from scipy import ndimage
 sys.path.insert(0, str(Path(__file__).parent))
 from common import load_config, write_json  # noqa: E402
 from model_input import hsv, water_coloured  # noqa: E402,F401
+from select_frames import frame_dir, frame_label, load_selection  # noqa: E402
 
 WATER, VEG, ROAD, BUILDING, ROOF, GROUND = 3, 4, 2, 5, 6, 1
 
@@ -448,7 +449,7 @@ def print_table(rows: list[dict]) -> None:
         return format(v, spec) if v is not None else " " * (int(spec.split(".")[0]) - 1) + "-"
 
     print(
-        f"{'frame':18s} {'output':28s} {'shift':>5s} {'resid':>5s} {'zoom%':>5s} {'rec/r':>5s} "
+        f"{'frame':32s} {'output':28s} {'shift':>5s} {'resid':>5s} {'zoom%':>5s} {'rec/r':>5s} "
         f"{'miss':>5s} {'inv':>5s} {'w_inv':>6s} {'w_lost':>6s} {'vegG':>5s} {'grnX':>5s} "
         f"{'dcorr':>5s} {'hueX':>5s}  result"
     )
@@ -459,7 +460,7 @@ def print_table(rows: list[dict]) -> None:
             else "OK" if r["accepted"] else "REJECT: " + ", ".join(r["fails"])
         )
         print(
-            f"{r.get('frame', '')[:18]:18s} {r['output'][:28]:28s} {r['shift_px']:5.2f} "
+            f"{r.get('frame', '')[:32]:32s} {r['output'][:28]:28s} {r['shift_px']:5.2f} "
             f"{r['residual_shift_px']:5.2f} {r['zoom_pct']:5.2f} {fmt(r['recall_ratio'], '5.2f')} "
             f"{r['missing_building_share']:5.3f} {r['invented_cell']:5.2f} "
             f"{r['water_invented']:6.4f} {fmt(r['water_lost'], '6.2f')} "
@@ -468,12 +469,9 @@ def print_table(rows: list[dict]) -> None:
         )
 
 
-def selection_dirs(cfg: dict, area: str, selection: str, projection: str) -> list[Path]:
-    base = cfg["paths"]["out"] / area
-    sel = json.loads((base / "selections" / f"{selection}.json").read_text())
-    return [
-        base / f"{projection}_az{int(fr['az']):03d}" / "frames" / fr["id"] for fr in sel["selected"]
-    ]
+def selection_dirs(cfg: dict, selection: str, projection: str) -> list[Path]:
+    out_root = cfg["paths"]["out"]
+    return [frame_dir(out_root, fr, projection) for fr in load_selection(out_root, selection)]
 
 
 def main():
@@ -481,17 +479,14 @@ def main():
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--tile")
-    ap.add_argument("--area", help="lattice frames: drawings in <frame>/teacher/")
-    ap.add_argument("--selection", help="frames from out/<area>/selections/NAME.json")
+    ap.add_argument("--selection", help="frames of out/selections/NAME.json (<frame>/teacher/)")
     ap.add_argument("--projection", default="dimetric")
     ap.add_argument("--glob", default=None, help="default: *teacher*.png (tile), *.png (frames)")
     args = ap.parse_args()
     cfg = load_config()
     th = thresholds(cfg)
-    if args.area:
-        jobs = [
-            (d, "teacher") for d in selection_dirs(cfg, args.area, args.selection, args.projection)
-        ]
+    if args.selection:
+        jobs = [(d, "teacher") for d in selection_dirs(cfg, args.selection, args.projection)]
         pattern = args.glob or "*.png"
     else:
         jobs = [(cfg["paths"]["out"] / args.tile / args.projection, "stylized")]
@@ -499,12 +494,10 @@ def main():
     rows = []
     for d, sub in jobs:
         for r in check_dir(d, sub, pattern, th):
-            r["frame"] = f"{d.parent.parent.name[-5:]}/{d.name}" if args.area else args.tile
+            r["frame"] = frame_label(d) if args.selection else args.tile
             rows.append(r)
-    if args.area:
-        write_json(
-            cfg["paths"]["out"] / args.area / "selections" / f"{args.selection}_checks.json", rows
-        )
+    if args.selection:
+        write_json(cfg["paths"]["out"] / "selections" / f"{args.selection}_checks.json", rows)
     print_table(rows)
 
 

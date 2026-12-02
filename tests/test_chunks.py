@@ -54,3 +54,22 @@ def test_subset_buildings_reindexes_to_local_ids():
 def test_subset_without_buildings_keeps_meta_shape():
     *_, m = subset_buildings(*_two_buildings(), keep_ids=np.array([], int))
     assert m.shape == (0, 4)
+
+
+def test_prune_chunk_removes_only_intermediates(tmp_path):
+    from chunks import prune_chunk
+
+    (tmp_path / "mesh_tex").mkdir()
+    (tmp_path / "mesh_tex" / "00000.jpg").write_bytes(b"x" * 10)
+    (tmp_path / "scene.blend1").write_bytes(b"x" * 5)
+    (tmp_path / "ortho.png").write_bytes(b"x" * 7)
+    for keep in ("scene.blend", "atlas.jpg", "scene_data.npz", "classes.png"):
+        (tmp_path / keep).write_bytes(b"k")
+    assert prune_chunk(tmp_path) == 22
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "atlas.jpg",
+        "classes.png",
+        "scene.blend",
+        "scene_data.npz",
+    ]
+    assert prune_chunk(tmp_path) == 0

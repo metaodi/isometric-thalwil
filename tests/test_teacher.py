@@ -127,3 +127,52 @@ def test_parse_models():
     ]
     with pytest.raises(SystemExit):
         parse_models(["midjourney"])
+
+
+def test_overlap_fraction_of_lattice_neighbours():
+    from select_frames import overlap_fraction
+
+    a = [0, 0, 1024, 1024]
+    assert overlap_fraction(a, [768, 0, 1792, 1024]) == 0.25  # side neighbour (stride 768)
+    assert overlap_fraction(a, [768, 768, 1792, 1792]) == 0.0625  # diagonal neighbour
+    assert overlap_fraction(a, [1024, 0, 2048, 1024]) == 0.0
+
+
+def test_neighbours_allowed_with_max_overlap_but_never_next_to_holdout():
+    def fr(area, x, score):
+        return dict(
+            area=area,
+            az=36.0,
+            id=f"{area}{x}",
+            type="residential",
+            score=score,
+            window_px=[x, 0, x + 1024, 1024],
+        )
+
+    frames = [fr("a", 0, 0.9), fr("a", 768, 0.8), fr("a", 1536, 0.7), fr("b", 0, 0.6)]
+    assert len(select_balanced(frames, 4)) == 3  # a0 and a1536 do not touch, a768 overlaps
+    assert len(select_balanced(frames, 4, max_overlap=0.25)) == 4
+    # a held-out frame keeps every overlapping frame (same area + direction) out
+    sel = select_balanced(frames, 4, max_overlap=0.25, avoid=[frames[0]])
+    assert [s["id"] for s in sel] == ["a1536", "b0"]
+
+
+def test_teacher_frame_state():
+    from teacher_run import frame_state
+
+    assert frame_state(None, 3) == "todo"
+    assert frame_state({"attempts": [{}]}, 3) == "todo"
+    assert frame_state({"attempts": [{}, {}, {}]}, 3) == "failed"
+    assert frame_state({"attempts": [{}], "accepted": "x_t0.png"}, 3) == "accepted"
+
+
+def test_shared_budget_reserves_then_settles():
+    from teacher_run import SharedBudget
+
+    b = SharedBudget(0.13)
+    assert b.reserve(0.065) and b.reserve(0.065)
+    assert not b.reserve(0.065)  # two calls in flight fill the cap
+    b.settle(0.05, 0.065)  # real cost lower than the estimate frees room
+    assert b.spent == pytest.approx(0.115)
+    b.settle(None, 0.065)  # unknown cost: the estimate stays charged
+    assert b.spent == pytest.approx(0.115)

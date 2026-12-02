@@ -241,7 +241,16 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
       577 frames → residential 159, forest_park 102, shore 45, open_lake 28, mixed 10,
       large_blocks 3, too empty 230. Teacher-choice set (`selections/teacher_choice`):
       8 frames, one per direction (residential ×2, one with the rail line; large blocks
-      ×2; shore; forest; open lake; park). Still open: the ~400-frame training set.
+      ×2; shore; forest; open lake; park).
+      Training set (2026-12-02): Wollishofen alone gives only 86 frames that don't
+      overlap within a direction (347 with content), and lacks old town, track field,
+      large modern blocks and vineyards. Three more areas are rendered for it (config
+      `areas`): `innenstadt` (quarters 11–14, 42, 51: old town, Limmat, lake front, main
+      station and track field), `oerlikon` (115) and `hoengg` (101: hillside, vineyards,
+      Limmat). `select_frames.py --areas …` selects over all areas; selections live in
+      `out/selections/` and every frame carries its area. `--holdout K` picks the
+      held-out frames first (no overlap with each other or with any training frame);
+      training frames may share up to `--max-overlap` (0.25 = lattice neighbours).
 - [x] **Automatic checks** (`pipeline/checks.py`) against our own render data:
       position (≤ 1 px shift, ≤ 0.2 % zoom), structure (≥ ~87 % of depth edges drawn),
       water (class mask), colour per building (building-ID mask + render colour),
@@ -258,8 +267,11 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
       texture with the render (replaces the flat share, which depended on content),
       colour per wall/roof part incl. grey parts turned colourful. Frames without
       structure (open lake, < 2 % edge pixels) skip position/zoom/structure.
-      Not done: text (OCR needs `tesseract`, ask first) and the retry loop (with the
-      training run). Result on the 32 teacher-choice drawings: GPT 2.6 passes 5/8 –
+      Not done: text (OCR needs `tesseract`, ask first; no text seen in the 32
+      drawings, so only if it shows up). Retry loop: `pipeline/teacher_run.py` (draw,
+      check, up to 3 attempts per frame, parallel workers, back-off on 429/5xx,
+      resumable via `<frame>/teacher/status.json`, shared spending cap; tested offline
+      with a fake API). Result on the 32 teacher-choice drawings: GPT 2.6 passes 5/8 –
       rejected for zoom 1.0 % (306°) and on all three frames with the Sihl (drawn as
       meadow or grey: water lost 1.0); Nano Banana fails photo-copy on 6/8 (0.36–0.55).
 - [x] **Self-test of the checks:** damage good drawings on purpose (shift, zoom, delete/invent
@@ -374,5 +386,7 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-02 | Teacher: GPT Image 2.6 (sunburst), after 8 lattice frames × 4 models | only real pixel art in all place types; Gemini models filter/posterise the photo; GPT 2.5 dithers and patterns the lake. Its 1–2 px shift is to be corrected, not rejected |
 | 2026-12-02 | Checks relative to the frame's own render; teacher shift ≤ 4 px is undone, not rejected; water truth = class mask | absolute thresholds failed the render itself; GPT 2.6 shifts 1–2 px every time; the Sihl looks grey-brown in the mesh |
 | 2026-12-02 | Water tint (70 % towards one water colour) on water areas that don't look like water, in every model input; the lake stays as rendered | rivers look grey-brown in the mesh and were drawn as meadow; a tinted lake lost its shallows (user preferred the untinted lake) |
+| 2026-12-02 | Training frames from 4 areas (Wollishofen + Innenstadt, Oerlikon, Höngg), 8 directions; held-out frames never overlap training frames | Wollishofen alone has 86 non-overlapping frames and no old town, track field, large blocks or vineyards |
+| 2026-12-02 | `chunks.py --prune` for new areas | disk: 62 GB free; texture copies, Blender backups and the unused orthophoto are ~60 % of a chunk |
 | 2026-12-02 | Hard spending cap per `stylize.py` run ($5 default) with per-call estimates while prices are unknown | CLAUDE.md: no paid run beyond what was asked; a failed loop must not burn money |
 | 2026-12-01 | Adopt the teacher/student method (GPT Image 2.6 teacher → Qwen-Image-2.1-Turbo LoRA, joint latent per direction) | Basel/London/Toronto: consistent, seamless, ≈ $100 for a whole city; see docs/teacher-student.md |
