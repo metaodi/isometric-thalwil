@@ -59,6 +59,8 @@ def test_frame_features_ignores_background_and_slivers():
         (dict(water=0.8), "open_lake"),
         (dict(water=0.3, built=0.3), "shore"),
         (dict(vegetation=0.8, built=0.05), "forest_park"),
+        (dict(water=0.08, built=0.3), "residential"),
+        (dict(built=0.6, n_buildings=150), "dense"),
         (dict(built=0.4, median_building_px=6000, n_buildings=20), "large_blocks"),
         (dict(built=0.4, median_building_px=1200, n_buildings=200), "residential"),
         (dict(ground=0.5, built=0.05), "open_ground"),

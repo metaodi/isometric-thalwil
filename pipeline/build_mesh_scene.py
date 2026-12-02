@@ -39,6 +39,10 @@ from build_scene import CLASSES, log, prepare  # noqa: E402
 from common import load_config, tile_from_config, write_json  # noqa: E402
 
 
+class EmptyChunk(Exception):
+    """The chunk's core has no mesh faces (outside the mesh coverage)."""
+
+
 def mesh_footprint(V: np.ndarray, cell: float) -> dict:
     """Occupied cells (LV95 cell indices ix = floor(E / cell), iy likewise) of a vertex
     cloud with the height range per cell."""
@@ -259,6 +263,8 @@ def build(cfg: dict, tile, work: Path, skip_prepare: bool = False, chunk: dict |
         MI = MI.astype(np.int32)
         texfiles = [texfiles[i] for i in tex_used]
         log(f"chunk faces kept: {keep.sum()} of {len(keep)}, {len(texfiles)} textures")
+        if not keep.any():
+            raise EmptyChunk(f"no mesh faces in the core of chunk {chunk['name']}")
     log(
         "face classes: "
         + ", ".join(f"{CLASSES[k][0]}={np.mean(fcls == k):.1%}" for k in range(1, 7))

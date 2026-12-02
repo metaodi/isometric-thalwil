@@ -230,7 +230,7 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
       first run, river inputs to the tint test. The lake keeps its mesh tile-seam
       patches; handle them with the lake (Phase 3). The student must get the same input
       (`render_to_input`), see Phase 3.
-- [ ] **Frame selection** balanced over place types: old village core, low-rise residential,
+- [x] **Frame selection** balanced over place types: old village core, low-rise residential,
       large modern blocks, rail/station, lake shore and lake, forest/parks, hillside
       vineyards/fields. Frames from all main directions.
       Tool done 2026-12-02: `pipeline/select_frames.py` gives every rendered frame a place
@@ -251,6 +251,15 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
       `out/selections/` and every frame carries its area. `--holdout K` picks the
       held-out frames first (no overlap with each other or with any training frame);
       training frames may share up to `--max-overlap` (0.25 = lattice neighbours).
+      Rendered 2026-12-03: 2322 frames (Wollishofen 577, Innenstadt 523, Oerlikon 417,
+      Höngg 805), ~20 s per frame; chunks outside the mesh coverage (2 in Höngg) are
+      marked `empty.json` and skipped. Types retuned for the city: `dense` (built
+      ≥ 45 %: old town, perimeter blocks), shore only from 15 % water (a river through
+      town counts as its land type), large_blocks from 2500 px median building size.
+      All frames: dense 301, residential 486, large_blocks 20, shore 191, open_lake 43,
+      forest_park 359, mixed 27, too empty 895. **`selections/train_v1`**: 400 train
+      (100 per area, 50 per direction; residential 83, dense 83, shore 82, forest_park
+      82, open_lake 33, mixed 22, large_blocks 15) + 20 held out.
 - [x] **Automatic checks** (`pipeline/checks.py`) against our own render data:
       position (≤ 1 px shift, ≤ 0.2 % zoom), structure (≥ ~87 % of depth edges drawn),
       water (class mask), colour per building (building-ID mask + render colour),
@@ -386,6 +395,7 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-02 | Teacher: GPT Image 2.6 (sunburst), after 8 lattice frames × 4 models | only real pixel art in all place types; Gemini models filter/posterise the photo; GPT 2.5 dithers and patterns the lake. Its 1–2 px shift is to be corrected, not rejected |
 | 2026-12-02 | Checks relative to the frame's own render; teacher shift ≤ 4 px is undone, not rejected; water truth = class mask | absolute thresholds failed the render itself; GPT 2.6 shifts 1–2 px every time; the Sihl looks grey-brown in the mesh |
 | 2026-12-02 | Water tint (70 % towards one water colour) on water areas that don't look like water, in every model input; the lake stays as rendered | rivers look grey-brown in the mesh and were drawn as meadow; a tinted lake lost its shallows (user preferred the untinted lake) |
+| 2026-12-03 | Place type `dense` (built ≥ 45 %), shore from 15 % water, large blocks from 2500 px | with 5 % water the whole Innenstadt counted as shore; 4000 px matched < 1 % of frames |
 | 2026-12-02 | Training frames from 4 areas (Wollishofen + Innenstadt, Oerlikon, Höngg), 8 directions; held-out frames never overlap training frames | Wollishofen alone has 86 non-overlapping frames and no old town, track field, large blocks or vineyards |
 | 2026-12-02 | `chunks.py --prune` for new areas | disk: 62 GB free; texture copies, Blender backups and the unused orthophoto are ~60 % of a chunk |
 | 2026-12-02 | Hard spending cap per `stylize.py` run ($5 default) with per-call estimates while prices are unknown | CLAUDE.md: no paid run beyond what was asked; a failed loop must not burn money |

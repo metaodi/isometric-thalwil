@@ -63,15 +63,17 @@ CLASS_NAMES = ["background", "ground", "road", "water", "vegetation", "building"
 DEFAULT_TYPES = {
     "min_visible": 0.5,
     "open_lake_water": 0.5,
-    "shore_water": 0.05,
+    "shore_water": 0.15,  # below: a river through town counts as its land type
     "forest_veg": 0.45,
     "forest_max_built": 0.12,
     "built_min": 0.15,
-    "large_block_px": 4000,
+    "dense_built": 0.45,  # old town, perimeter blocks (built share ~90th percentile)
+    "large_block_px": 2500,
     "open_ground": 0.3,
 }
 TYPE_ORDER = [
     "residential",
+    "dense",
     "large_blocks",
     "shore",
     "forest_park",
@@ -111,6 +113,8 @@ def place_type(f: dict, t: dict | None = None) -> tuple[str | None, float]:
         return "shore", 1.0 - abs(f["water"] - 0.35)
     if f["vegetation"] >= t["forest_veg"] and f["built"] < t["forest_max_built"]:
         return "forest_park", f["vegetation"]
+    if f["built"] >= t["dense_built"]:
+        return "dense", f["built"]
     if f["built"] >= t["built_min"]:
         if f["median_building_px"] >= t["large_block_px"]:
             return "large_blocks", f["built"] * f["median_building_px"] / t["large_block_px"]

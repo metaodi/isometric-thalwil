@@ -73,3 +73,13 @@ def test_prune_chunk_removes_only_intermediates(tmp_path):
         "scene_data.npz",
     ]
     assert prune_chunk(tmp_path) == 0
+
+
+def test_built_chunks_skips_empty(tmp_path):
+    from chunks import EMPTY_MARKER, built_chunks
+
+    for n in ("a", "b"):
+        (tmp_path / "chunks" / n).mkdir(parents=True)
+    (tmp_path / "chunks" / "b" / EMPTY_MARKER).write_text("{}")
+    got = built_chunks(tmp_path, [{"name": "a"}, {"name": "b"}])
+    assert [c["name"] for c in got] == ["a"]

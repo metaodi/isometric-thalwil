@@ -33,6 +33,14 @@ from shapely.prepared import prep
 sys.path.insert(0, str(Path(__file__).parent))
 from common import Tile, load_area, load_config, write_json  # noqa: E402
 
+# written instead of a scene when a chunk has no mesh faces; frames.py and stats.py skip it
+EMPTY_MARKER = "empty.json"
+
+
+def built_chunks(root: Path, chunks: list[dict]) -> list[dict]:
+    """Chunks of an area that have a scene, i.e. without the ones marked empty."""
+    return [c for c in chunks if not (root / "chunks" / c["name"] / EMPTY_MARKER).exists()]
+
 
 def chunk_grid(area, size: float) -> list[dict]:
     """Grid cells (aligned to multiples of `size`) that touch the area polygon."""
@@ -128,7 +136,7 @@ def main() -> None:
     )
     args = ap.parse_args()
 
-    from build_mesh_scene import build
+    from build_mesh_scene import EmptyChunk, build
     from build_scene import log, parse_citygml
 
     cfg = load_config(args.config)
@@ -229,7 +237,13 @@ def main() -> None:
             owned=np.array([owner[i] == c["name"] for i in touch], bool),
             height_offset_m=pinned,
         )
-        info = build(cfg, tile, work, args.skip_prepare, chunk)
+        (work / EMPTY_MARKER).unlink(missing_ok=True)
+        try:
+            info = build(cfg, tile, work, args.skip_prepare, chunk)
+        except EmptyChunk as e:
+            write_json(work / EMPTY_MARKER, {"reason": str(e)})
+            log(f"chunk {c['name']} skipped: {e} (outside the mesh coverage)")
+            continue
         write_json(work / "buildings.json", [registry[i] for i in touch])
         if args.prune:
             freed = prune_chunk(work)
