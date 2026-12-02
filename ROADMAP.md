@@ -162,16 +162,29 @@ only once the pilot map looks right; that run is roughly 20× the pilot.
       Grid-aligned sample 81° (75 frames, 13 s per frame): alone 47 % open ground / 40 %
       road, i.e. no better along the streets than a diagonal. Added to the four diagonals
       it gains +2.8 / +2.4 points (83 % / 76 %); in place of 126° in a set of three it is
-      slightly worse (74.4 % vs 75.0 %, road 67.1 % vs 67.9 %). Suggestion for gate 1:
-      four diagonal directions; the grid-aligned four would double the cost of teacher
-      and student for a few points.
+      slightly worse (74.4 % vs 75.0 %, road 67.1 % vs 67.9 %). (Suggestion before the
+      gate was four diagonals; gate 1 chose all 8, results below.)
+
+      All 8 directions (2026-12-02, after gate 1; 171°/261°/351° 13–16 s per frame, seam
+      ratios 0.92–1.00):
+
+      | direction | frames | open ground seen | road seen |
+      |---|---|---|---|
+      | 36° / 126° / 216° / 306° | 74 / 74 / 71 / 70 | 49 / 45 / 43 / 46 % | 42 / 40 / 40 / 40 % |
+      | 81° / 171° / 261° / 351° | 75 / 67 / 69 / 69 | 47 / 49 / 43 / 54 % | 40 / 51 / 38 / 50 % |
+      | four diagonals | | 81 % | 73 % |
+      | four grid-aligned | | 83 % | 77 % |
+      | all 8 | | 89 % | 82 % |
+
+      The north–south views (171°, 351°) see the most road (Wollishofen's main streets
+      run roughly N–S); the grid-aligned four beat the diagonals by 3–4 points.
 
 **Review gate 1:** look at the plain maps. Decide: 4 or 8 directions, elevation,
 resolution, input source. After this gate these are frozen.
 **Passed 2026-12-02** on the Wollishofen pilot (diagonals 36/126/216/306 + 81° sample,
 stats above): **all 8 directions** (36 + k·90 and 81 + k·90), **30° elevation**,
-**0.345 m/px**, input Stadt Zürich 3D mesh 2025. Frozen from here on. Still to render for
-the pilot: 171°, 261°, 351°.
+**0.345 m/px**, input Stadt Zürich 3D mesh 2025. Frozen from here on. All 8 directions of
+the pilot are rendered and stitched (`out/wollishofen/viewer.html`).
 
 ---
 
