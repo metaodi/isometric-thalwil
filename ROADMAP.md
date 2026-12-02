@@ -158,12 +158,20 @@ only once the pilot map looks right; that run is roughly 20× the pilot.
       | three | 74–76 % | 67–69 % |
       | all four diagonals | 81 % | 73 % |
 
-      Each further direction adds less (+18, +8, +5 points of open ground). Open for gate 1:
-      whether grid-aligned directions (looking along the streets) add more road than a
-      further diagonal – render 81° as a sample and rerun stats.
+      Each further direction adds less (+18, +8, +5 points of open ground).
+      Grid-aligned sample 81° (75 frames, 13 s per frame): alone 47 % open ground / 40 %
+      road, i.e. no better along the streets than a diagonal. Added to the four diagonals
+      it gains +2.8 / +2.4 points (83 % / 76 %); in place of 126° in a set of three it is
+      slightly worse (74.4 % vs 75.0 %, road 67.1 % vs 67.9 %). Suggestion for gate 1:
+      four diagonal directions; the grid-aligned four would double the cost of teacher
+      and student for a few points.
 
 **Review gate 1:** look at the plain maps. Decide: 4 or 8 directions, elevation,
 resolution, input source. After this gate these are frozen.
+**Passed 2026-12-02** on the Wollishofen pilot (diagonals 36/126/216/306 + 81° sample,
+stats above): **all 8 directions** (36 + k·90 and 81 + k·90), **30° elevation**,
+**0.345 m/px**, input Stadt Zürich 3D mesh 2025. Frozen from here on. Still to render for
+the pilot: 171°, 261°, 351°.
 
 ---
 
@@ -276,6 +284,7 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-02 | Scale 0.345 m/px (1024 px ≈ 353 m) | user choice: more detail than 0.5 m/px, still chunky |
 | 2026-12-02 | Projection 2:1 dimetric (26.565°) | clean 2:1 stair-step lines for the pixel look |
 | 2026-12-01 | Frame lattice anchored at a fixed LV95 origin (2683000/1247000) for all areas; directions pinned 36/126/216/306 + 81/171/261/351 | pilot frames reusable for the whole city; Basel: changing the lattice means redrawing |
+| 2026-12-02 | Gate 1: all 8 directions, 30° elevation, 0.345 m/px, Stadt Zürich mesh; frozen | user decision; the stats suggested 4 diagonals (81° adds +2.4 points of road to them) |
 | 2026-12-01 | One texture atlas per mesh chunk; frames selected by mesh footprint | appending ~800 images per chunk was quadratic in Blender (minutes per frame); footprint drops frames that see nothing |
 | 2026-12-01 | Cameras 20 km in front of the lattice plane, clip at 40 km; depth stored relative to the lattice plane with a per-frame base | 3 km cut off the far side of Wollishofen; plane offsets of the city stay within ±8 km in every direction |
 | 2026-12-01 | Stitch: nearest-frame-centre ownership; XYZ tiles aligned to the global lattice, native zoom 7, colour WebP q90 / mask lossless, empty tiles not written | no blending needed (seam ratio ≈ 1); tiles reusable when the area grows to the city |

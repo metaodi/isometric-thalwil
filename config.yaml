@@ -152,7 +152,7 @@ render:
   world_strength: 0.5
   background: [0.0, 0.0, 0.0, 0.0]       # transparent outside the data area
   # Pinned view directions (azimuth, deg) for map areas (2026-12-01): diamond look
-  # 36 + k*90, grid-aligned 81 + k*90. Gate 1 decides between 4 and 8.
+  # 36 + k*90, grid-aligned 81 + k*90. Gate 1 (2026-12-02): all 8, frozen.
   directions_deg: [36, 126, 216, 306, 81, 171, 261, 351]
   # Global frame lattice (pipeline/lattice.py, frames.py). The origin is fixed for all
   # areas, so pilot frames stay valid when the whole city is rendered later.
