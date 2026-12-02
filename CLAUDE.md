@@ -27,6 +27,7 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
     [--limit N]` (~45 s per frame; run long jobs in the background)
   - Stitch: `python pipeline/stitch.py --area AREA --azimuth AZ [--no-tiles]` → mosaic,
     tiles, `out/<area>/viewer.html` (view via `python -m http.server --directory out`)
+  - Stats: `python pipeline/stats.py --area AREA [--azimuths AZ ...]` → `out/<area>/stats.json`
   - Stadt Zürich mesh: `python pipeline/mesh_index.py index|fetch --center E N` (or
     `fetch --area AREA [--dry-run]`), then
     `python pipeline/build_mesh_scene.py --center E N --name TILE` (instead of build_scene.py)

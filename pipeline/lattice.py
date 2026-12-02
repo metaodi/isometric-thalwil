@@ -58,6 +58,13 @@ class View:
         q = np.atleast_2d(np.asarray(p, float)) - self.origin
         return q @ self.v
 
+    def world_from_depth(self, colrow, depth) -> np.ndarray:
+        """World points (N, 3) LV95 seen at global pixel positions (N, 2) with the given
+        depth behind the lattice plane (inverse of project + plane_offset)."""
+        cr = np.atleast_2d(np.asarray(colrow, float))
+        p = cr[:, :1] * self.mpp * self.right - cr[:, 1:2] * self.mpp * self.up
+        return p + np.asarray(depth, float).reshape(-1, 1) * self.v + self.origin
+
     def camera_point(self, colrow) -> np.ndarray:
         """Point on the camera plane (through the origin, normal to the view) that looks at
         the given global pixel position (LV95)."""

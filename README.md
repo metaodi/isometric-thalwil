@@ -139,6 +139,19 @@ Leaflet `CRS.Simple`, aligned to the global lattice, `render.tiles`) and
 `out/<area>/viewer.html` with a switch for every stitched direction. Each pixel comes from
 the frame whose centre is nearest.
 
+Compare the stitched directions: which share of open ground and road does each one, and
+each combination, show?
+
+```bash
+python pipeline/stats.py --area wollishofen   # all stitched directions, ~1 min
+```
+
+Every visible ground/road pixel goes back into the world via its depth and marks a 1 m
+plan cell (`render.stats.cell_m`); targets are the land cells of class ground or road
+outside building footprints. Output: `out/<area>/stats.json` and
+`stats_road_visibility.png` (road cells coloured by the number of directions that see
+them).
+
 To render another tile, pass a centre: `--center E N --name <tile>` (LV95). This works for
 `build_scene.py` and `render.py`. Example (the shore variant below):
 `--center 2685277 1238967 --name bahnhof_shore`.
@@ -381,6 +394,7 @@ config.yaml           all settings
 pipeline/common.py    config + tile geometry (LV95)
 pipeline/area.py      map area: quarter boundary − lake + edge band + lake strip
 pipeline/chunks.py    area → 500 m scene chunks, global building IDs, one mesh scene per chunk
+pipeline/stats.py     per-direction stats: open ground / road seen, combinations of directions
 pipeline/atlas.py     texture atlas for mesh scenes (shelf packing, UV remap)
 pipeline/lattice.py   global pixel lattice per direction (projection, frame windows)
 pipeline/frames.py    frames of an area: list, load the needed chunks, render all passes

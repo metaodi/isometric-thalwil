@@ -170,6 +170,10 @@ render:
     size_px: 512
     native_zoom: 7             # zoom of the lattice pixels; 2^7 * 512 px covers the city
     webp_quality: 90           # colour tiles; mask tiles are lossless
+  # Per-direction stats (pipeline/stats.py): plan grid for "which open ground/road does a
+  # direction show".
+  stats:
+    cell_m: 1.0
 
 stylize:
   samples_per_model: 3

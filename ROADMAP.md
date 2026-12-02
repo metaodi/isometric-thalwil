@@ -128,11 +128,39 @@ only once the pilot map looks right; that run is roughly 20× the pilot.
       (silhouette pixels); 2–4 % differ by one 5 cm step (float32 at 20 km ≈ 2 mm).
       36° re-rendered and re-stitched on 2026-12-01: the map now fills the area outline
       (Entlisberg, Leimbach); old frames kept in `frames_clipped_3km/` for comparison.
-- [ ] **Per-direction stats:** occlusion share (roads, ground), number of frames. Frame
+- [x] **Per-direction stats:** occlusion share (roads, ground), number of frames. Frame
       and chunk selection now use each chunk's mesh footprint (occupied 25 m cells with
       their height range) instead of the chunk box: 36° 82 → 74 frames (the 8 dropped were
       all empty), at most 9 instead of 11 chunks per frame. Frames per direction: 36° 74,
       126° 74, 216° 71, 306° 70, 81° 75, 171° 67, 261° 69, 351° 69.
+      The four diagonal directions are rendered and stitched (2026-12-02, after the atlas
+      speed-up 14–24 s per frame, ~20–30 min per direction):
+
+      | direction | frames | map px | covered | buildings | seam ratio h / v |
+      |---|---|---|---|---|---|
+      | 36° | 82 (before footprint selection) | 10240×7168 | 37 % | 3013 | 0.92 / 1.00 |
+      | 126° | 74 | 11776×5632 | 40 % | 2996 | 0.97 / 0.98 |
+      | 216° | 71 | 10240×6400 | 38 % | 3004 | 1.03 / 1.01 |
+      | 306° | 70 | 11776×5632 | 39 % | 3003 | 1.00 / 0.94 |
+
+      Occlusion (`pipeline/stats.py`, 2026-12-02): every visible ground/road pixel is put
+      back into the world via its depth and marks a 1 m plan cell; targets are the land
+      cells whose plan class is ground or road (156 ha open ground, 39 ha road; under
+      building footprints excluded). Cells are either missed (51 % at 36°) or hit by the
+      full 4–5 pixels, so 1 m measures real occlusion (2 m / 4 m cells count partly seen
+      cells: 56 % / 65 %). Hidden ground is behind buildings and tree crowns.
+
+      | directions | open ground seen | road seen |
+      |---|---|---|
+      | one (36° / 126° / 216° / 306°) | 49 / 45 / 43 / 46 % | 42 / 40 / 40 / 40 % |
+      | two opposite (36+216 / 126+306) | 67 / 67 % | 60 / 58 % |
+      | two neighbouring (best 36+306) | 61–67 % | 56–60 % |
+      | three | 74–76 % | 67–69 % |
+      | all four diagonals | 81 % | 73 % |
+
+      Each further direction adds less (+18, +8, +5 points of open ground). Open for gate 1:
+      whether grid-aligned directions (looking along the streets) add more road than a
+      further diagonal – render 81° as a sample and rerun stats.
 
 **Review gate 1:** look at the plain maps. Decide: 4 or 8 directions, elevation,
 resolution, input source. After this gate these are frozen.

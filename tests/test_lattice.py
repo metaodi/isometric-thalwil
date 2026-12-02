@@ -111,3 +111,12 @@ def test_cells_px_bounds_and_overlaps():
     assert b.tolist() == pytest.approx(list(ref))
     assert overlaps(b[None], [b[0] - 1, b[1] - 1, b[0] + 1, b[1] + 1]).tolist() == [True]
     assert overlaps(b[None], [b[2], b[1], b[2] + 10, b[3]]).tolist() == [False]
+
+
+def test_world_from_depth_inverts_projection():
+    from lattice import View
+
+    view = View(126, 30, 0.345, (2683000, 1247000))
+    p = np.array([[2682417.3, 1244011.9, 431.2], [2683800.0, 1245000.0, 500.0]])
+    q = view.world_from_depth(view.project(p), view.plane_offset(p))
+    assert q == pytest.approx(p)
