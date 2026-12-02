@@ -15,13 +15,21 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
   environment. Pipeline code is plain scripts in `pipeline/`; the uv project is not packaged
   (`package = false`), so don't add a `src/` layout or entry points without asking.
 - Run everything from the repo root with the venv active:
-  - `python pipeline/fetch.py [--center E N]`
+  - `python pipeline/area.py [--name AREA]` (Phase 1 area: boundary, edge band, lake strip)
+  - `python pipeline/fetch.py [--center E N | --area AREA] [--dry-run]`
   - `python pipeline/build_scene.py [--center E N --name TILE] [--skip-prepare]`
   - `python pipeline/render.py [--center E N --name TILE] [--only dimetric]`
   - `python pipeline/stylize.py --tile TILE --tag TAG [--providers openai gemini] [--dry-run]`
   - `python pipeline/refine_building.py --tile TILE --egid EGID --photo PATH --source FILE --provider openai`
   - `python pipeline/make_compare.py` → `out/compare.html`
-  - Stadt Zürich mesh: `python pipeline/mesh_index.py index|fetch --center E N`, then
+  - Map area chunks: `python pipeline/chunks.py --area AREA [--list] [--only CHUNK ...]`
+  - Frames: `python pipeline/frames.py --area AREA --azimuth AZ [--list] [--only ID ...]
+    [--limit N]` (~45 s per frame; run long jobs in the background)
+  - Stitch: `python pipeline/stitch.py --area AREA --azimuth AZ [--no-tiles]` → mosaic,
+    tiles, `out/<area>/viewer.html` (view via `python -m http.server --directory out`)
+  - Stats: `python pipeline/stats.py --area AREA [--azimuths AZ ...]` → `out/<area>/stats.json`
+  - Stadt Zürich mesh: `python pipeline/mesh_index.py index|fetch --center E N` (or
+    `fetch --area AREA [--dry-run]`), then
     `python pipeline/build_mesh_scene.py --center E N --name TILE` (instead of build_scene.py)
 - After editing `overrides.yaml`: run `build_scene.py --skip-prepare`, then `render.py`.
 - Before committing code: `uv run black .`, `uv run ruff check --fix .`, `uv run pytest`
@@ -69,7 +77,8 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
 - swissSURFACE3D vegetation is a single class 3. The 2025 DOP is leaf-off, so tree crowns
   are blended towards green.
 - The camera azimuth must be 45° to the building grid (~55° in Thalwil), not to north.
-  For Zürich it is pinned: 36° (config), 2:1 dimetric, 0.345 m/px. `auto` flips between
+  For Zürich it is pinned: 36° (config), 2:1 dimetric at 30° elevation (not 26.565°,
+  which gives 2.24:1), 0.345 m/px. `auto` flips between
   near-tie diagonals on larger tiles; never use it for production.
 - Both image models invent water around a dark background. Use the light background and
   the prompt sentence in `config.yaml`.

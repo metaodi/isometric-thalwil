@@ -41,11 +41,17 @@ invented lake; photo-based facade colour survives stylisation.
 
 ## Phase 1 – Whole municipality, plain render (no AI)
 
-Goal: a zoomable "control map" of all of Thalwil for every candidate direction, rendered on
-the exact frame lattice the teacher and student will later use. Method details:
+Goal: a zoomable "control map" of the City of Zürich for every candidate direction, rendered
+on the exact frame lattice the teacher and student will later use. Method details:
 [docs/teacher-student.md](docs/teacher-student.md).
 
-- [x] **Fix camera and resolution first** (2026-12-02: 2:1 dimetric, 26.565°, 0.345 m/px;
+**Pilot first:** run the whole chain (area → fetch → chunks → lattice → stitch → viewer) on
+the quarter **Wollishofen** (4.3 km² land, ≈ 6.2 km² with edge band and lake strip; contains
+the test tile `zh_wollishofen`, shore and slope). Scale to the whole city (≈ 88 km² land)
+only once the pilot map looks right; that run is roughly 20× the pilot.
+
+- [x] **Fix camera and resolution first** (2026-12-02: 2:1 dimetric, 0.345 m/px; elevation
+      corrected to 30° on 2026-12-01, see decisions log;
       style `pixel_chunky_bright`; see decisions log) (Basel's lesson: changing them later means
       redrawing everything). Candidates: 30° elevation at 0.25 m/px (Basel, Toronto) vs. our
       26.565° (2:1) at 0.345 m/px. Render a test area in both before deciding.
@@ -53,28 +59,132 @@ the exact frame lattice the teacher and student will later use. Method details:
       CC0, 3D Tiles). Kanton Zürich / Thalwil: none found yet. Decision: develop the
       teacher/student pipeline on Stadt Zürich first (`mesh_index.py`, `build_mesh_scene.py`,
       test tile `zh_wollishofen`); for Thalwil, the LOD2 + DOP path or another source later.
-- [ ] **Area:** load the municipal boundary from swissBOUNDARIES3D (STAC), add an edge band
-      so no seam/cloud edge sits on the boundary, plus a strip of lake in front of the shore.
-- [ ] **Fetch:** extend `fetch.py` to take a polygon/bbox from the boundary instead of a tile
-      centre; one manifest per area (the current single `manifest.json` gets overwritten).
-      Expect ~3 GB raw data → best done in a local environment.
-- [ ] **Scene chunks:** split the scene into chunks (e.g. 500 m), terrain at 1 m,
-      buildings/trees per chunk, assign each building to exactly one chunk. All chunks share
-      one LV95 local origin for the whole municipality.
-- [ ] **Camera per direction:** pin azimuths in `config.yaml`. Zürich (main direction
+- [x] **Area:** `pipeline/area.py` (2026-12-01). Boundary from the Stadt Zürich statistical
+      quarters (WFS; `quartiere: [21]` for the pilot, `all` for the city) instead of
+      swissBOUNDARIES3D: the quarters split the lake between the shore quarters, so the lake
+      is cut out with VECTOR25 lakes (geo.admin). Render area = land + 150 m edge band +
+      300 m lake strip. Output `data/work/areas/<name>/area.geojson` + `preview.png`.
+- [x] **Fetch** (2026-12-01): `fetch.py --area NAME` and `mesh_index.py fetch --area NAME`
+      take the render area from `area.py`, keep only items/tiles touching the polygon, and
+      write one manifest per area (`data/raw/manifests/<area>.json`, `<area>_mesh.json`;
+      tile runs write `tile_<name>.json`). `--dry-run` lists sizes first. Wollishofen:
+      3.4 GB swisstopo (14 km tiles; LiDAR alone 2.1 GB) + 18 838 mesh tiles (1.36 GB).
+- [x] **Scene chunks** (2026-12-01): `pipeline/chunks.py`. 500 m cells aligned in LV95
+      (+ 75 m buffer), one origin per area (grid centre), global building IDs in
+      `data/work/areas/<area>/buildings.json`. Each building belongs to the chunk holding
+      its centroid; a chunk keeps the mesh faces of its own buildings plus all other faces
+      whose centroid is in its core, so every face is in exactly one chunk. Mesh height
+      offset pinned per area (no steps at chunk edges). Terrain is the mesh itself, so no
+      separate 1 m terrain. Wollishofen: 38 chunks, ~40 s each (~20 min, 5.5 GB in
+      `data/work`). Checked: neighbouring chunks share the frame and have no duplicate
+      faces. Edge chunks reach past the fetched data (DEM filled by nearest, mesh tiles
+      skipped) – harmless outside the render area, but the lattice must stay inside it.
+      Per-chunk offset estimates range 45–52 m in forest/lake chunks, so pinning is needed.
+- [x] **Camera per direction:** pin azimuths in `config.yaml` (`render.directions_deg`,
+      2026-12-01). Zürich (main direction
       pinned 2026-12-02): grid-diagonal views 36° / 126° / 216° / 306° (diamond look) and
       grid-aligned views 81° / 171° / 261° / 351° (front-on look). Thalwil would be
       ≈ 10° / 100° / 190° / 280° and ≈ 55° / 145° / 235° / 325°.
-- [ ] **Frame lattice:** one global pixel lattice per direction; frames 1024×1024 at a
+- [x] **Frame lattice:** one global pixel lattice per direction; frames 1024×1024 at a
       768 px stride, moved by whole pixels only. Each frame gets colour, depth, edges,
       class mask and building-ID mask. Render deterministically (same frame = same bytes)
       and store a checksum per frame.
-- [ ] **Stitch** colour / mask / building-ID / edges into one large image per direction;
+      Done 2026-12-01: `pipeline/lattice.py` (geometry, matches Blender's camera to the
+      pixel) and `pipeline/frames.py` (`--list`, render, checksums in `frame.json`).
+      Lattice origin fixed in LV95 for all areas (`render.lattice.origin_lv95`), so pilot
+      frames stay valid for the whole city. Extra pass `render_depth_cm.png`: depth behind
+      the lattice plane in 5 cm steps over a whole-metre base per frame (`depth_base_m`),
+      comparable across frames. Wollishofen at
+      36°: 82 frames, 2–11 chunks each. Test on 3 neighbouring frames: depth and building
+      IDs identical in the 256 px overlaps, class ids differ on 0.05 % (edge pixels),
+      colour by ~1/255 (denoiser); a repeat render is byte-identical. ~3.5 min per frame
+      (chunk loading 1.5–3.5 min, colour ~40 s, data passes ~75 s) → ~5 h per direction;
+      Full 36° run done (82 frames, 4 parts of ~20). (`use_persistent_data` ran out of
+      memory.) Sped up on 2026-12-01: one texture atlas + one material per chunk instead of
+      ~800 images (appending got slower with every ID already loaded: 0.8 s → 11.5 s for
+      the 4th chunk). Now chunks load in 0–1 s and a frame takes 27–54 s (was 67–231 s);
+      compared with the previous frames: colour mean |diff| 0.5/255 (JPEG re-encode), class
+      / building ids / edges differ on ≤ 0.02 %, depth on 0.0001 %; repeat renders
+      byte-identical. ~1 h per direction.
+- [x] **Stitch** colour / mask / building-ID / edges into one large image per direction;
       build a tile pyramid (512 px WebP) and a minimal viewer with a direction switcher.
-- [ ] **Per-direction stats:** occlusion share (roads, ground), number of frames.
+      Done 2026-12-01: `pipeline/stitch.py` → `mosaic/` (colour, mask, class ids, building
+      ids, edges, `depth_m.tif`, `buildings.json` with EGID/pixels/bbox in lattice pixels,
+      preview), XYZ tiles `tiles/{colour,mask}/` aligned to the global lattice (native
+      zoom 7, so pilot tiles stay valid for the city), `out/<area>/viewer.html` (Leaflet,
+      direction + layer switch, © swisstopo). Each pixel comes from the nearest frame
+      centre. Wollishofen 36° (after the clipping fix below): 10240×7168 px, 37 % covered,
+      3013 buildings, 401 tiles, ~1 min. Seam check: colour jump across stitch lines /
+      elsewhere = 0.92 (horizontal), 1.00 (vertical), i.e. no visible seams. Depth behind
+      the lattice plane 856–4054 m.
+      **Clipping bug found by the stitch:** 24 of 82 frames came out empty although the
+      area reaches into them. Cameras sat 3000 m in front of the lattice plane and clipped
+      at 6000 m, so everything > 3 km behind the origin (SW Wollishofen at 36°: up to
+      4.5 km) was cut off; `render_depth_cm` also saturated (camera depth > 3277 m).
+      Fixed: `camera_distance_m` 20 km, per-frame check that all chunks lie inside the
+      clip range, depth relative to the lattice plane with a per-frame base. Test on 3
+      frames: the two formerly empty ones now show 40 % / 100 % content; in the overlaps
+      building ids match except 0.02 %, depth matches to the 5 cm step except 0.03–0.05 %
+      (silhouette pixels); 2–4 % differ by one 5 cm step (float32 at 20 km ≈ 2 mm).
+      36° re-rendered and re-stitched on 2026-12-01: the map now fills the area outline
+      (Entlisberg, Leimbach); old frames kept in `frames_clipped_3km/` for comparison.
+- [x] **Per-direction stats:** occlusion share (roads, ground), number of frames. Frame
+      and chunk selection now use each chunk's mesh footprint (occupied 25 m cells with
+      their height range) instead of the chunk box: 36° 82 → 74 frames (the 8 dropped were
+      all empty), at most 9 instead of 11 chunks per frame. Frames per direction: 36° 74,
+      126° 74, 216° 71, 306° 70, 81° 75, 171° 67, 261° 69, 351° 69.
+      The four diagonal directions are rendered and stitched (2026-12-02, after the atlas
+      speed-up 14–24 s per frame, ~20–30 min per direction):
+
+      | direction | frames | map px | covered | buildings | seam ratio h / v |
+      |---|---|---|---|---|---|
+      | 36° | 82 (before footprint selection) | 10240×7168 | 37 % | 3013 | 0.92 / 1.00 |
+      | 126° | 74 | 11776×5632 | 40 % | 2996 | 0.97 / 0.98 |
+      | 216° | 71 | 10240×6400 | 38 % | 3004 | 1.03 / 1.01 |
+      | 306° | 70 | 11776×5632 | 39 % | 3003 | 1.00 / 0.94 |
+
+      Occlusion (`pipeline/stats.py`, 2026-12-02): every visible ground/road pixel is put
+      back into the world via its depth and marks a 1 m plan cell; targets are the land
+      cells whose plan class is ground or road (156 ha open ground, 39 ha road; under
+      building footprints excluded). Cells are either missed (51 % at 36°) or hit by the
+      full 4–5 pixels, so 1 m measures real occlusion (2 m / 4 m cells count partly seen
+      cells: 56 % / 65 %). Hidden ground is behind buildings and tree crowns.
+
+      | directions | open ground seen | road seen |
+      |---|---|---|
+      | one (36° / 126° / 216° / 306°) | 49 / 45 / 43 / 46 % | 42 / 40 / 40 / 40 % |
+      | two opposite (36+216 / 126+306) | 67 / 67 % | 60 / 58 % |
+      | two neighbouring (best 36+306) | 61–67 % | 56–60 % |
+      | three | 74–76 % | 67–69 % |
+      | all four diagonals | 81 % | 73 % |
+
+      Each further direction adds less (+18, +8, +5 points of open ground).
+      Grid-aligned sample 81° (75 frames, 13 s per frame): alone 47 % open ground / 40 %
+      road, i.e. no better along the streets than a diagonal. Added to the four diagonals
+      it gains +2.8 / +2.4 points (83 % / 76 %); in place of 126° in a set of three it is
+      slightly worse (74.4 % vs 75.0 %, road 67.1 % vs 67.9 %). (Suggestion before the
+      gate was four diagonals; gate 1 chose all 8, results below.)
+
+      All 8 directions (2026-12-02, after gate 1; 171°/261°/351° 13–16 s per frame, seam
+      ratios 0.92–1.00):
+
+      | direction | frames | open ground seen | road seen |
+      |---|---|---|---|
+      | 36° / 126° / 216° / 306° | 74 / 74 / 71 / 70 | 49 / 45 / 43 / 46 % | 42 / 40 / 40 / 40 % |
+      | 81° / 171° / 261° / 351° | 75 / 67 / 69 / 69 | 47 / 49 / 43 / 54 % | 40 / 51 / 38 / 50 % |
+      | four diagonals | | 81 % | 73 % |
+      | four grid-aligned | | 83 % | 77 % |
+      | all 8 | | 89 % | 82 % |
+
+      The north–south views (171°, 351°) see the most road (Wollishofen's main streets
+      run roughly N–S); the grid-aligned four beat the diagonals by 3–4 points.
 
 **Review gate 1:** look at the plain maps. Decide: 4 or 8 directions, elevation,
 resolution, input source. After this gate these are frozen.
+**Passed 2026-12-02** on the Wollishofen pilot (diagonals 36/126/216/306 + 81° sample,
+stats above): **all 8 directions** (36 + k·90 and 81 + k·90), **30° elevation**,
+**0.345 m/px**, input Stadt Zürich 3D mesh 2025. Frozen from here on. All 8 directions of
+the pilot are rendered and stitched (`out/wollishofen/viewer.html`).
 
 ---
 
@@ -167,6 +277,7 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 - Licence of the final map (depends on sources: swisstopo OGD is fine; Mapillary CC BY-SA
   would impose share-alike).
 - Where do outputs live once the environment is local (keep `out/` out of git)?
+- Lake strip width (300 m) and edge band (150 m): check against the first stitched pilot map.
 
 ## Decisions log
 
@@ -177,10 +288,20 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-11-30 | Building IDs = EGID (fallback gml:id) | official ID, look-up on map.geo.admin.ch |
 | 2026-11-30 | Gemini key via `x-goog-api-key` network secret | Bearer only works on the OpenAI-compatible endpoint |
 | 2026-12-01 | Corrections primarily in 3D (`overrides.yaml`), image redraws only for landmarks | multiple view directions |
+| 2026-12-01 | Phase 1 pilot on Wollishofen (quarter 21), then the whole city | find lattice/chunk/stitch errors in minutes, not days; ≈ 1/20 of the city |
+| 2026-12-01 | Area boundary from Stadt Zürich quarters, lake cut out with VECTOR25 lakes; 150 m edge band, 300 m lake strip | quarter polygons include their lake share; band > frame overlap (≈ 88 m) |
+| 2026-12-01 | Scene chunks 500 m (+75 m buffer), building owned by the chunk of its centroid, faces split by owner/centroid | no duplicated or missing faces at chunk edges; buildings never cut |
+| 2026-12-01 | Mesh height offset pinned per area (Wollishofen 47.42 m) instead of estimated per chunk | per-chunk estimates differ by up to 0.1 m (noise), the geoid only ~5 cm |
 | 2026-12-02 | Teacher test on `zh_wollishofen` (mesh): GPT Image 2.6 (sunburst) with the technique-only prompt, 3 drawings | building-exact, no invented water, ≤ 1 px shift / ≈ 0.1 % zoom, hue kept (< 4°); style = flat illustration with outlines |
 | 2026-12-02 | Style `pixel_chunky_bright`; teacher input shrunk ×0.5 and re-enlarged | user choice after style tests; best alignment |
 | 2026-12-02 | Scale 0.345 m/px (1024 px ≈ 353 m) | user choice: more detail than 0.5 m/px, still chunky |
 | 2026-12-02 | Projection 2:1 dimetric (26.565°) | clean 2:1 stair-step lines for the pixel look |
+| 2026-12-01 | Frame lattice anchored at a fixed LV95 origin (2683000/1247000) for all areas; directions pinned 36/126/216/306 + 81/171/261/351 | pilot frames reusable for the whole city; Basel: changing the lattice means redrawing |
+| 2026-12-02 | Gate 1: all 8 directions, 30° elevation, 0.345 m/px, Stadt Zürich mesh; frozen | user decision; the stats suggested 4 diagonals (81° adds +2.4 points of road to them) |
+| 2026-12-01 | One texture atlas per mesh chunk; frames selected by mesh footprint | appending ~800 images per chunk was quadratic in Blender (minutes per frame); footprint drops frames that see nothing |
+| 2026-12-01 | Cameras 20 km in front of the lattice plane, clip at 40 km; depth stored relative to the lattice plane with a per-frame base | 3 km cut off the far side of Wollishofen; plane offsets of the city stay within ±8 km in every direction |
+| 2026-12-01 | Stitch: nearest-frame-centre ownership; XYZ tiles aligned to the global lattice, native zoom 7, colour WebP q90 / mask lossless, empty tiles not written | no blending needed (seam ratio ≈ 1); tiles reusable when the area grows to the city |
+| 2026-12-01 | Dimetric elevation 30° instead of 26.565° (supersedes the line above) | lines at 45° to the view climb sin(el) px/px: 26.565° gave 2.24:1, 30° gives exact 2:1 (checked against Blender); same as Basel/Toronto. Style re-confirmed on `zh_wollishofen` at 30° (3 GPT Image 2.6 calls, `pixel_chunky_bright`): same look; shift 1.4–2.4 px (26.565°: 2.0), zoom ≤ 0.005 % (0.12 %), depth-edge recall 0.59–0.62 (0.63), flat share 0.22–0.24 (0.16), hue 5–7° (4°) |
 | 2026-12-02 | Main azimuth 36° for Zürich (other directions 36 + k·90°, 81 + k·90°) | 45° to the street grid, lake side; auto flipped on larger tiles |
 | 2026-12-02 | Start with Stadt Zürich (textured 3D mesh, CC0) instead of Thalwil | the mesh input matches Basel/London/Toronto; Thalwil has none |
 | 2026-12-01 | Adopt the teacher/student method (GPT Image 2.6 teacher → Qwen-Image-2.1-Turbo LoRA, joint latent per direction) | Basel/London/Toronto: consistent, seamless, ≈ $100 for a whole city; see docs/teacher-student.md |

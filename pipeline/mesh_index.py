@@ -8,8 +8,11 @@ downloads only the b3dm tiles needed for an area at a chosen level.
 
     python pipeline/mesh_index.py index                 # once: data/raw/mesh/index.json
     python pipeline/mesh_index.py fetch --center E N    # tiles for the tile extent
+    python pipeline/mesh_index.py fetch --area wollishofen [--dry-run]
 
-Downloaded b3dm files are stored unmodified under data/raw/mesh/tiles/.
+Downloaded b3dm files are stored unmodified under data/raw/mesh/tiles/. With --area,
+only tiles whose bbox touches the render area of pipeline/area.py are fetched, and
+the list is written to data/raw/manifests/<area>_mesh.json.
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ import requests
 from pyproj import Transformer
 
 sys.path.insert(0, str(Path(__file__).parent))
-from common import load_config, tile_from_config  # noqa: E402
+from common import load_area, load_config, tile_from_config, write_json  # noqa: E402
 
 UA = {"User-Agent": "isometric-zurich-pipeline/0.1"}
 
@@ -155,9 +158,10 @@ def build_index(url: str, out: Path) -> None:
     print("index ->", out)
 
 
-def select(index: dict, ext, level: int) -> list[dict]:
+def select(index: dict, ext, level: int, area=None) -> list[dict]:
+    """Tiles of one level whose bbox overlaps `ext` and, if given, the area polygon."""
     x0, y0, x1, y1 = ext
-    return [
+    sel = [
         t
         for t in index["tiles"]
         if t["level"] == level
@@ -166,6 +170,13 @@ def select(index: dict, ext, level: int) -> list[dict]:
         and t["bbox_lv95"][1] < y1
         and t["bbox_lv95"][3] > y0
     ]
+    if area is not None:
+        from shapely.geometry import box
+        from shapely.prepared import prep
+
+        pa = prep(area)
+        sel = [t for t in sel if pa.intersects(box(*t["bbox_lv95"]))]
+    return sel
 
 
 def fetch(index: dict, tiles: list[dict], dest: Path) -> list[Path]:
@@ -197,6 +208,8 @@ def main():
     ap.add_argument("--center", nargs=2, type=float, metavar=("E", "N"))
     ap.add_argument("--size", type=float, help="override tile size in m (core, without buffer)")
     ap.add_argument("--level", type=int)
+    ap.add_argument("--area", help="map area from pipeline/area.py instead of a tile")
+    ap.add_argument("--dry-run", action="store_true", help="count tiles and MB only")
     args = ap.parse_args()
     cfg = load_config(args.config)
     mcfg = cfg["data"]["mesh"]
@@ -204,18 +217,42 @@ def main():
     if args.cmd == "index":
         build_index(mcfg["url"], root / "index.json")
         return
-    if args.center:
-        cfg["tile"]["center_lv95"] = args.center
-    if args.size:
-        cfg["tile"]["size_m"] = args.size
-    tile = tile_from_config(cfg)
+    if args.area:
+        area = load_area(cfg, args.area)
+        ext = area.bounds
+    else:
+        if args.center:
+            cfg["tile"]["center_lv95"] = args.center
+        if args.size:
+            cfg["tile"]["size_m"] = args.size
+        area, ext = None, tile_from_config(cfg).ext
     index = json.loads((root / "index.json").read_text())
     level = args.level if args.level is not None else mcfg["level"]
-    sel = select(index, tile.ext, level)
+    sel = select(index, ext, level, area)
+    tdir = root / "tiles"
+    todo = [t for t in sel if not (tdir / t["name"].replace(" ", "_")).exists()]
     mb = sum(t["csize"] for t in sel) / 1e6
-    print(f"extent {tile.ext}: {len(sel)} tiles at level {level}, {mb:.1f} MB")
-    paths = fetch(index, sel, root / "tiles")
-    print(f"{len(paths)} tiles in {root / 'tiles'}")
+    mb_todo = sum(t["csize"] for t in todo) / 1e6
+    print(f"extent {ext}: {len(sel)} tiles at level {level}, {mb:.1f} MB ({mb_todo:.1f} MB new)")
+    if args.dry_run:
+        return
+    paths = fetch(index, sel, tdir)
+    print(f"{len(paths)} tiles in {tdir}")
+    if args.area:
+        mpath = cfg["paths"]["raw"] / "manifests" / f"{args.area}_mesh.json"
+        write_json(
+            mpath,
+            {
+                "area": args.area,
+                "level": level,
+                "extent_lv95": ext,
+                "url": index["url"],
+                "tiles": [
+                    {"name": t["name"], "bbox_lv95": t["bbox_lv95"], "size": t["size"]} for t in sel
+                ],
+            },
+        )
+        print("manifest ->", mpath)
 
 
 if __name__ == "__main__":

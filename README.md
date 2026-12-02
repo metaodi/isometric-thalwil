@@ -61,7 +61,7 @@ requests, without installing `bpy`. There is no deploy step.
 
 | step | command | output |
 |---|---|---|
-| 1 fetch | `python pipeline/fetch.py` | `data/raw/<source>/…`, `data/raw/manifest.json` |
+| 1 fetch | `python pipeline/fetch.py` | `data/raw/<source>/…`, `data/raw/manifests/tile_<tile>.json` |
 | 2 scene | `python pipeline/build_scene.py` | `data/work/<tile>/scene.blend` + intermediates |
 | 3 render | `python pipeline/render.py` | `out/<tile>/<projection>/render_*.png`, `camera.json` |
 | 4 stylize | `python pipeline/stylize.py --tile bahnhof --projection dimetric` | `out/<tile>/<proj>/stylized/*.png`, `out/runs.jsonl` |
@@ -78,11 +78,86 @@ The Gemini key must be sent as `x-goog-api-key`. As `Authorization: Bearer` it o
 on Gemini's OpenAI-compatible endpoint, which `stylize.py` does not use. Use `--dry-run` to
 resolve model IDs without generating images, and `--tag` to keep earlier outputs.
 
+**Map areas (Phase 1).** `python pipeline/area.py [--name wollishofen]` builds the area to
+render from `areas.<name>` in `config.yaml`: Stadt Zürich statistical quarters (WFS) minus
+the lake (VECTOR25 lakes, geo.admin), plus an edge band and a lake strip in front of the
+shore. Output: `data/work/areas/<name>/area.geojson` (boundary, land, render_area),
+`area.json` and `preview.png`. The pilot is Wollishofen (4.3 km² land, 6.2 km² render area).
+Then fetch the data for the whole area (check sizes with `--dry-run` first):
+
+```bash
+python pipeline/fetch.py --area wollishofen            # swisstopo, ~3.4 GB
+python pipeline/mesh_index.py fetch --area wollishofen # mesh tiles, ~1.4 GB
+```
+
+Files go into the shared `data/raw/<source>/` folders (already present files are skipped);
+`data/raw/manifests/<area>.json` and `<area>_mesh.json` list what belongs to the area.
+
+Then split the area into scene chunks and build one mesh scene per chunk:
+
+```bash
+python pipeline/chunks.py --area wollishofen --list     # grid + building registry
+python pipeline/chunks.py --area wollishofen --skip-prepare   # rebuild scenes only (~10 s each)
+```
+
+Chunks are 500 m cells aligned in LV95 (`scene.chunks`), with one Blender origin for the
+whole area. Each building has one global ID and belongs to exactly one chunk; every mesh
+face lands in exactly one chunk. Output per chunk:
+`data/work/areas/<area>/chunks/<E>_<N>/scene.blend` (+ the usual tile files). The mesh
+height offset is pinned per area (`areas.<area>.height_offset_m`) so chunks match.
+All mesh textures of a scene are packed into one `atlas.jpg` with one material
+(`pipeline/atlas.py`): with ~800 separate images per chunk, appending chunks got slower
+with every image already loaded (minutes per frame). `footprint.npz` lists the occupied
+25 m cells with their height range; `frames.py` selects frames and chunks with it.
+
+Frames come from one global pixel lattice per direction (`render.lattice`,
+`render.directions_deg`): 1024 px windows at a 768 px stride, all cameras on one plane.
+
+```bash
+python pipeline/frames.py --area wollishofen --azimuth 36 --list   # lattice.json
+python pipeline/frames.py --area wollishofen --azimuth 36          # all frames (~45 s each)
+```
+
+Output: `out/<area>/dimetric_az<AAA>/frames/<id>/` with colour, mask, mask ids, depth,
+`render_depth_cm.png` (depth behind the lattice plane = `depth_base_m` + value × 5 cm,
+0 = nothing), edges, global building ids and `frame.json` (camera, chunks, depth base,
+SHA-256 per image). Cameras sit `render.lattice.camera_distance_m` in front of the
+lattice plane; every frame checks that its chunks lie inside the clip range. Existing frames are
+skipped; rendering is deterministic, so a re-render gives the same bytes. Long runs can be
+split: `--limit 20` renders the next 20 missing frames.
+
+Stitch the frames of a direction into one map, a tile pyramid and a viewer:
+
+```bash
+python pipeline/stitch.py --area wollishofen --azimuth 36   # ~1.5 min
+python -m http.server 8765 --directory out                 # then open /wollishofen/viewer.html
+```
+
+Output: `out/<area>/dimetric_az<AAA>/mosaic/` (colour, mask, class ids, building ids, edges,
+`depth_m.tif` (float32, metres behind the lattice plane), `buildings.json`, `preview.jpg`), `tiles/{colour,mask}/{z}/{x}/{y}.webp` (XYZ for
+Leaflet `CRS.Simple`, aligned to the global lattice, `render.tiles`) and
+`out/<area>/viewer.html` with a switch for every stitched direction. Each pixel comes from
+the frame whose centre is nearest.
+
+Compare the stitched directions: which share of open ground and road does each one, and
+each combination, show?
+
+```bash
+python pipeline/stats.py --area wollishofen   # all stitched directions, ~1 min
+```
+
+Every visible ground/road pixel goes back into the world via its depth and marks a 1 m
+plan cell (`render.stats.cell_m`); targets are the land cells of class ground or road
+outside building footprints. Output: `out/<area>/stats.json` and
+`stats_road_visibility.png` (road cells coloured by the number of directions that see
+them).
+
 To render another tile, pass a centre: `--center E N --name <tile>` (LV95). This works for
 `build_scene.py` and `render.py`. Example (the shore variant below):
 `--center 2685277 1238967 --name bahnhof_shore`.
 
-Render outputs per projection (`dimetric` = 2:1 at 26.565°, `isometric` = 35.264°):
+Render outputs per projection (`dimetric` = 2:1 at 30° since 2026-12-01, 26.565° in the
+results below; `isometric` = 35.264°):
 `render_color.png`, `render_depth.png` (8-bit; `render_depth16.png` is 16-bit, near = white),
 `render_edges.png`, `render_mask.png` (+ `render_mask_ids.png`, legend in `mask_legend.json`),
 and `render_annotated.png`, which outlines the 250 m core inside the 50 m buffer.
@@ -317,6 +392,14 @@ Mention both in `--details` when the photo shows only the facades.
 ```
 config.yaml           all settings
 pipeline/common.py    config + tile geometry (LV95)
+pipeline/area.py      map area: quarter boundary − lake + edge band + lake strip
+pipeline/chunks.py    area → 500 m scene chunks, global building IDs, one mesh scene per chunk
+pipeline/stats.py     per-direction stats: open ground / road seen, combinations of directions
+pipeline/atlas.py     texture atlas for mesh scenes (shelf packing, UV remap)
+pipeline/lattice.py   global pixel lattice per direction (projection, frame windows)
+pipeline/frames.py    frames of an area: list, load the needed chunks, render all passes
+pipeline/stitch.py    frames → mosaic per pass, XYZ tile pyramid, viewer.html
+pipeline/viewer.html  Leaflet viewer template (filled in by stitch.py)
 pipeline/fetch.py     STAC lookup + download
 pipeline/build_scene.py  data prep + Blender scene
 pipeline/render.py    orthographic renders + depth/edges/mask + occlusion stats

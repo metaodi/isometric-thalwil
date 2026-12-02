@@ -1,6 +1,7 @@
 """Data selection (fetch.py, mesh_index.py) and model resolution (stylize.py)."""
 
 import pytest
+from shapely.geometry import Polygon
 
 import fetch
 import mesh_index
@@ -56,3 +57,25 @@ def test_resolve_pinned_model_must_exist():
         resolve(["m1"], {"model": "m2"}, "x")
     with pytest.raises(SystemExit):
         resolve(["z"], {"prefer": ["a"]}, "x")
+
+
+def test_mesh_index_select_drops_tiles_outside_area_polygon():
+    index = {
+        "tiles": [
+            {"level": 2, "bbox_lv95": [0, 0, 10, 10]},  # inside the triangle
+            {"level": 2, "bbox_lv95": [80, 80, 90, 90]},  # in the bbox, outside the triangle
+        ]
+    }
+    tri = Polygon([(0, 0), (100, 0), (0, 100)])
+    assert mesh_index.select(index, tri.bounds, 2, tri) == [index["tiles"][0]]
+
+
+def test_touches_area_uses_item_footprint():
+    # Zürich-Wollishofen around 2682500/1243500; one item there, one in Bern
+    area = Polygon([(2682000, 1243000), (2683000, 1243000), (2683000, 1244000), (2682000, 1244000)])
+    here = {"bbox": [8.525, 47.335, 8.540, 47.345]}
+    bern = {"bbox": [7.43, 46.94, 7.45, 46.96]}
+    assert fetch.touches_area(here, area)
+    assert not fetch.touches_area(bern, area)
+    assert fetch.touches_area(bern, None)
+    assert fetch.touches_area({}, area)

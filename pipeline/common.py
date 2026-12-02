@@ -40,11 +40,38 @@ class Tile:
         return (self.cx - h, self.cy - h, self.cx + h, self.cy + h)
 
     def ext_wgs84(self):
-        t = Transformer.from_crs(2056, 4326, always_xy=True)
-        x0, y0, x1, y1 = self.ext
-        pts = [t.transform(x, y) for x in (x0, x1) for y in (y0, y1)]
-        lons, lats = zip(*pts)
-        return (min(lons), min(lats), max(lons), max(lats))
+        return bbox_lv95_to_wgs84(self.ext)
+
+
+def bbox_lv95_to_wgs84(bbox):
+    """WGS84 (lon/lat) bbox enclosing an LV95 bbox (corners transformed)."""
+    t = Transformer.from_crs(2056, 4326, always_xy=True)
+    x0, y0, x1, y1 = bbox
+    pts = [t.transform(x, y) for x in (x0, x1) for y in (y0, y1)]
+    lons, lats = zip(*pts)
+    return (min(lons), min(lats), max(lons), max(lats))
+
+
+def bbox_wgs84_to_lv95(bbox):
+    """LV95 bbox enclosing a WGS84 (lon/lat) bbox (corners transformed)."""
+    t = Transformer.from_crs(4326, 2056, always_xy=True)
+    x0, y0, x1, y1 = bbox
+    pts = [t.transform(x, y) for x in (x0, x1) for y in (y0, y1)]
+    xs, ys = zip(*pts)
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def load_area(cfg: dict, name: str):
+    """Render-area polygon (LV95) of a map area built by pipeline/area.py."""
+    from shapely.geometry import shape
+
+    path = cfg["paths"]["work"] / "areas" / name / "area.geojson"
+    if not path.exists():
+        raise SystemExit(f"{path} missing – run: python pipeline/area.py --name {name}")
+    fc = json.loads(path.read_text())
+    return next(
+        shape(f["geometry"]) for f in fc["features"] if f["properties"]["role"] == "render_area"
+    )
 
 
 def wgs84_to_lv95(lon: float, lat: float):

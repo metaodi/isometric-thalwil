@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- Template for out/<area>/viewer.html, filled in by pipeline/stitch.py. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{AREA}} – control map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<style>
+  html, body, #map { height: 100%; margin: 0; }
+  #map { background: #ebebe6; image-rendering: pixelated; }
+  .leaflet-tile { image-rendering: pixelated; }
+  #panel { position: absolute; top: 10px; right: 10px; z-index: 1000; background: #fff;
+    padding: 8px 10px; border-radius: 6px; font: 13px/1.5 system-ui, sans-serif;
+    box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+  #panel b { display: block; margin-top: 4px; }
+  #panel button { margin: 2px 2px 0 0; padding: 2px 8px; font: inherit; cursor: pointer;
+    border: 1px solid #999; background: #f6f6f6; border-radius: 4px; }
+  #panel button.on { background: #333; color: #fff; border-color: #333; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+  <b>Direction</b><div id="dirs"></div>
+  <b>Layer</b><div id="layers"></div>
+</div>
+<script>
+const CFG = /*CONFIG*/{};
+const S = 2 ** CFG.native;  // lattice pixels per map unit at zoom 0
+const map = L.map("map", {
+  crs: L.CRS.Simple, minZoom: 0, maxZoom: CFG.native + 2, zoomSnap: 1, attributionControl: true,
+});
+map.attributionControl.setPrefix(false);
+map.attributionControl.addAttribution("© swisstopo · 3D mesh © Stadt Zürich (CC0)");
+
+const state = { dir: 0, layer: "colour", tiles: null };
+const params = new URLSearchParams(location.hash.slice(1));
+if (params.has("az")) {
+  const i = CFG.dirs.findIndex(d => String(d.azimuth) === params.get("az"));
+  if (i >= 0) state.dir = i;
+}
+if (params.get("layer") === "mask") state.layer = "mask";
+
+function boundsOf(w) {  // lattice pixel window [x0, y0, x1, y1] -> LatLngBounds
+  return L.latLngBounds([-w[3] / S, w[0] / S], [-w[1] / S, w[2] / S]);
+}
+
+function show(fit) {
+  const d = CFG.dirs[state.dir];
+  if (state.tiles) map.removeLayer(state.tiles);
+  state.tiles = L.tileLayer(`${d.path}/${state.layer}/{z}/{x}/{y}.webp`, {
+    tileSize: CFG.size, minZoom: 0, maxZoom: CFG.native + 2, maxNativeZoom: CFG.native,
+    noWrap: true, bounds: boundsOf(d.window),
+    errorTileUrl: "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==",
+  }).addTo(map);
+  if (fit) map.fitBounds(boundsOf(d.window));
+  location.hash = `az=${d.azimuth}&layer=${state.layer}`;
+  render();
+}
+
+function button(label, on, click) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  if (on) b.className = "on";
+  b.onclick = click;
+  return b;
+}
+
+function render() {
+  const dirs = document.getElementById("dirs"), layers = document.getElementById("layers");
+  dirs.replaceChildren(...CFG.dirs.map((d, i) =>
+    button(`${d.azimuth}°`, i === state.dir, () => { state.dir = i; show(true); })));
+  layers.replaceChildren(...["colour", "mask"].map(l =>
+    button(l, l === state.layer, () => { state.layer = l; show(false); })));
+}
+
+if (CFG.dirs.length) show(true);
+else document.getElementById("dirs").textContent = "no stitched direction yet";
+</script>
+</body>
+</html>

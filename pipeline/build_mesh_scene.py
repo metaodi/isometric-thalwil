@@ -15,6 +15,9 @@ visible geometry is the photogrammetric mesh instead of LOD2 + orthophoto drape.
 * Material: unlit (emission) photo texture, as published; the mesh has baked lighting.
 
     python pipeline/build_mesh_scene.py --center 2682662 1244681 --name zh_wollishofen
+
+For a whole map area, pipeline/chunks.py calls build() once per chunk with a shared
+origin, global building IDs and face ownership (each face in exactly one chunk).
 """
 
 from __future__ import annotations
@@ -31,8 +34,24 @@ from pyproj import Transformer
 from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).parent))
+from atlas import atlas_uv, build_atlas  # noqa: E402
 from build_scene import CLASSES, log, prepare  # noqa: E402
 from common import load_config, tile_from_config, write_json  # noqa: E402
+
+
+def mesh_footprint(V: np.ndarray, cell: float) -> dict:
+    """Occupied cells (LV95 cell indices ix = floor(E / cell), iy likewise) of a vertex
+    cloud with the height range per cell."""
+    ix = np.floor(V[:, 0] / cell).astype(np.int64)
+    iy = np.floor(V[:, 1] / cell).astype(np.int64)
+    keys, inv = np.unique(np.c_[ix, iy], axis=0, return_inverse=True)
+    inv = inv.ravel()
+    zmin = np.full(len(keys), np.inf)
+    zmax = np.full(len(keys), -np.inf)
+    np.minimum.at(zmin, inv, V[:, 2])
+    np.maximum.at(zmax, inv, V[:, 2])
+    return dict(ix=keys[:, 0], iy=keys[:, 1], zmin=zmin, zmax=zmax)
+
 
 GL_TYPES = {
     5120: np.int8,
@@ -116,32 +135,23 @@ def building_raster(verts, tris, bid, ext, res):
     return np.array(im, np.int32)
 
 
-def main():
-    ap = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
-    ap.add_argument("--config")
-    ap.add_argument("--center", nargs=2, type=float, metavar=("E", "N"))
-    ap.add_argument("--size", type=float, help="override tile size in m (core, without buffer)")
-    ap.add_argument("--name")
-    ap.add_argument("--skip-prepare", action="store_true")
-    args = ap.parse_args()
-    cfg = load_config(args.config)
-    if args.center:
-        cfg["tile"]["center_lv95"] = args.center
-    if args.size:
-        cfg["tile"]["size_m"] = args.size
-    if args.name:
-        cfg["tile"]["name"] = args.name
-    tile = tile_from_config(cfg)
-    work = cfg["paths"]["work"] / cfg["tile"]["name"]
+def build(cfg: dict, tile, work: Path, skip_prepare: bool = False, chunk: dict | None = None):
+    """Build work/scene.blend for one tile, or for one chunk of an area.
+
+    chunk (from chunks.py): name, core (x0, y0, x1, y1), origin (E, N), gid (global
+    building id per local building, 0-based local index -> id), owned (bool per local
+    building), height_offset_m (None = estimate). Faces outside the chunk are dropped:
+    building faces belong to the chunk that owns the building, all other faces to the
+    chunk whose core contains their centroid.
+    """
     work.mkdir(parents=True, exist_ok=True)
     mcfg = cfg["data"]["mesh"]
     ext = tile.ext
-    log(f"mesh tile '{cfg['tile']['name']}' centre E={tile.cx} N={tile.cy}")
+    name = chunk["name"] if chunk else cfg["tile"]["name"]
+    log(f"mesh scene '{name}' centre E={tile.cx} N={tile.cy}")
 
     # swisstopo layers for classes / ids / terrain (same as the LOD2 pipeline)
-    if not args.skip_prepare:
+    if not skip_prepare:
         prepare(cfg, tile, work)
     d = np.load(work / "scene_data.npz")
     dem, classes = d["dem"], d["classes"]
@@ -162,6 +172,11 @@ def main():
     to_lv95 = Transformer.from_crs(4978, 4979, always_xy=True)
     to_ch = Transformer.from_crs(4326, 2056, always_xy=True)
     tdir = cfg["paths"]["raw"] / "mesh" / "tiles"
+    if chunk:  # area edge: tiles outside the render area were not fetched
+        have = [t for t in sel if (tdir / t["name"].replace(" ", "_")).exists()]
+        if len(have) < len(sel):
+            log(f"  {len(sel) - len(have)} mesh tiles not fetched (outside the area) – skipped")
+        sel = have
     tex_dir = work / "mesh_tex"
     tex_dir.mkdir(exist_ok=True)
     V, UV, F, MI, texfiles = [], [], [], [], []
@@ -182,6 +197,8 @@ def main():
             if not tf.exists():
                 tf.write_bytes(jpeg)
             texfiles.append(tf)
+    if not V:
+        raise SystemExit(f"'{name}': no mesh tiles in the extent – nothing to build")
     V = np.vstack(V)
     UV = np.vstack(UV)
     F = np.vstack(F)
@@ -199,9 +216,11 @@ def main():
     diff = (V[:, 2] - g)[inside]
     # ground vertices: the lowest mode of the difference distribution
     lo = np.percentile(diff, 30)
-    offset = float(np.median(diff[diff <= lo]))
+    offset_est = float(np.median(diff[diff <= lo]))
+    pinned = (chunk or {}).get("height_offset_m")
+    offset = offset_est if pinned is None else float(pinned)
     V[:, 2] -= offset
-    log(f"height offset ellipsoid->LN02: {offset:.2f} m")
+    log(f"height offset ellipsoid->LN02: {offset:.2f} m (estimated here {offset_est:.2f} m)")
 
     # ---- per-face classification
     cent = V[F].mean(axis=1)
@@ -223,47 +242,80 @@ def main():
     fcls = np.where(~is_bld & (above > vmin), 4, fcls)
     fcls = np.where(is_bld, np.where(nz > 0.5, 6, 5), fcls)
     fbid = np.where(is_bld, fbid, 0)
+    if chunk:
+        gid = np.r_[0, chunk["gid"]]  # raster value k = local index + 1
+        owned = np.r_[False, chunk["owned"]]
+        x0c, y0c, x1c, y1c = chunk["core"]
+        in_core = (
+            (cent[:, 0] >= x0c) & (cent[:, 0] < x1c) & (cent[:, 1] >= y0c) & (cent[:, 1] < y1c)
+        )
+        keep = np.where(is_bld, owned[fbid], in_core)
+        F, MI, fcls = F[keep], MI[keep], fcls[keep]
+        fbid = gid[fbid[keep]]
+        used, F = np.unique(F, return_inverse=True)
+        F = F.reshape(-1, 3)
+        V, UV = V[used], UV[used]
+        tex_used, MI = np.unique(MI, return_inverse=True)
+        MI = MI.astype(np.int32)
+        texfiles = [texfiles[i] for i in tex_used]
+        log(f"chunk faces kept: {keep.sum()} of {len(keep)}, {len(texfiles)} textures")
     log(
         "face classes: "
         + ", ".join(f"{CLASSES[k][0]}={np.mean(fcls == k):.1%}" for k in range(1, 7))
     )
+
+    # ---- texture atlas (one image per scene) and mesh footprint
+    mc = cfg["scene"].get("mesh", {})
+    imgs = [np.asarray(Image.open(tf).convert("RGB")) for tf in texfiles]
+    atlas, pos = build_atlas(imgs, mc.get("atlas_gutter_px", 2))
+    vtex = np.zeros(len(V), np.int64)
+    vtex[F.ravel()] = np.repeat(MI, 3)
+    sizes = [(im.shape[1], im.shape[0]) for im in imgs]
+    UVa = atlas_uv(UV, vtex, pos, sizes, atlas.shape[1], atlas.shape[0])
+    atlas_path = work / "atlas.jpg"
+    Image.fromarray(atlas).save(atlas_path, quality=mc.get("atlas_jpeg_quality", 95))
+    log(f"atlas: {len(imgs)} textures -> {atlas.shape[1]}x{atlas.shape[0]} px")
+    del imgs, atlas
+    cell = mc.get("footprint_cell_m", 25)
+    fp = mesh_footprint(V, cell)
+    np.savez_compressed(work / "footprint.npz", cell_m=cell, **fp)
 
     # ---- Blender scene
     import bpy
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
+    ox, oy = chunk["origin"] if chunk else (tile.cx, tile.cy)
     Vl = V.copy()
-    Vl[:, 0] -= tile.cx
-    Vl[:, 1] -= tile.cy
-    me = bpy.data.meshes.new("mesh")
+    Vl[:, 0] -= ox
+    Vl[:, 1] -= oy
+    me = bpy.data.meshes.new(f"mesh_{name}" if chunk else "mesh")
     me.from_pydata(Vl, [], F)
     me.update()
     li = np.empty(len(me.loops), np.int32)
     me.loops.foreach_get("vertex_index", li)
     uvl = me.uv_layers.new(name="photo")
-    uvl.data.foreach_set("uv", np.c_[UV[li, 0], 1.0 - UV[li, 1]].ravel().astype(np.float32))
-    ob = bpy.data.objects.new("mesh", me)
+    uvl.data.foreach_set("uv", UVa[li].ravel().astype(np.float32))
+    ob = bpy.data.objects.new(me.name, me)
     scene.collection.objects.link(ob)
-    for i, tf in enumerate(texfiles):
-        m = bpy.data.materials.new(f"tex{i:05d}")
-        m.use_nodes = True
-        nt = m.node_tree
-        for n in list(nt.nodes):
-            nt.nodes.remove(n)
-        out = nt.nodes.new("ShaderNodeOutputMaterial")
-        em = nt.nodes.new("ShaderNodeEmission")
-        tex = nt.nodes.new("ShaderNodeTexImage")
-        tex.image = bpy.data.images.load(str(tf.resolve()))
-        tex.extension = "EXTEND"
-        uvn = nt.nodes.new("ShaderNodeUVMap")
-        uvn.uv_map = "photo"
-        nt.links.new(uvn.outputs["UV"], tex.inputs["Vector"])
-        nt.links.new(tex.outputs["Color"], em.inputs["Color"])
-        nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
-        m["mask_class"] = "mesh"
-        me.materials.append(m)
-    me.polygons.foreach_set("material_index", MI)
+    m = bpy.data.materials.new(f"{name}_atlas" if chunk else "atlas")
+    m.use_nodes = True
+    nt = m.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    em = nt.nodes.new("ShaderNodeEmission")
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(str(atlas_path.resolve()))
+    tex.image.name = f"{name}_atlas" if chunk else "atlas"
+    tex.extension = "EXTEND"
+    uvn = nt.nodes.new("ShaderNodeUVMap")
+    uvn.uv_map = "photo"
+    nt.links.new(uvn.outputs["UV"], tex.inputs["Vector"])
+    nt.links.new(tex.outputs["Color"], em.inputs["Color"])
+    nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
+    m["mask_class"] = "mesh"
+    me.materials.append(m)
     pal = np.array([CLASSES[i][1] for i in range(len(CLASSES))], np.float32) / 255.0
     a = me.attributes.new("class_color", "FLOAT_COLOR", "FACE")
     a.data.foreach_set("color", np.c_[pal[fcls], np.ones(len(fcls), np.float32)].ravel())
@@ -280,11 +332,39 @@ def main():
         mesh_triangles=int(len(F)),
         height_offset_m=offset,
         mesh_level=mcfg["level"],
+        height_offset_estimate_m=offset_est,
+        origin_lv95=[ox, oy],
+        mesh_textures=len(texfiles),
+        mesh_zmin=float(V[:, 2].min()),
+        mesh_zmax=float(V[:, 2].max()),
+        **({"chunk": chunk["name"], "chunk_core": chunk["core"]} if chunk else {}),
     )
     write_json(work / "scene_info.json", info)
     scene["tile"] = json.dumps(info)
     bpy.ops.wm.save_as_mainfile(filepath=str((work / "scene.blend").resolve()), compress=True)
     log(f"saved {work / 'scene.blend'}")
+    return info
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("--config")
+    ap.add_argument("--center", nargs=2, type=float, metavar=("E", "N"))
+    ap.add_argument("--size", type=float, help="override tile size in m (core, without buffer)")
+    ap.add_argument("--name")
+    ap.add_argument("--skip-prepare", action="store_true")
+    args = ap.parse_args()
+    cfg = load_config(args.config)
+    if args.center:
+        cfg["tile"]["center_lv95"] = args.center
+    if args.size:
+        cfg["tile"]["size_m"] = args.size
+    if args.name:
+        cfg["tile"]["name"] = args.name
+    tile = tile_from_config(cfg)
+    build(cfg, tile, cfg["paths"]["work"] / cfg["tile"]["name"], args.skip_prepare)
 
 
 if __name__ == "__main__":

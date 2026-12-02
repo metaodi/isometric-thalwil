@@ -117,8 +117,8 @@ block, invent a block, grey water, orange roofs) and verifies that the right che
   - Google 3D Tiles: possible, but check the terms of service.
   - Otherwise make the LOD2 render richer: per-building facade colours (overrides,
     Mapillary/photos), window pattern textures by building type, real tree colours.
-- **Camera.** Basel and Toronto use 30° down at ~0.23–0.25 m/px. We use 26.565° (2:1) at
-  0.345 m/px. Decide **before** generating anything (Basel's lesson: resolution and all
+- **Camera.** Basel and Toronto use 30° down at ~0.23–0.25 m/px. We use 30° too (exact
+  2:1 lines; 26.565° until 2026-12-01 gave 2.24:1) at 0.345 m/px. Decide **before** generating anything (Basel's lesson: resolution and all
   directions first).
 - **The lake.** A large share of our area is open water, and London's LoRA hallucinated
   landmarks on open water. Options: a narrow lake band only, a water check plus paint-out,
