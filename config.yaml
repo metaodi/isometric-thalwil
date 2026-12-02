@@ -273,8 +273,8 @@ stylize:
   # Model IDs are NOT hardcoded: stylize.py lists the provider's models at run
   # time and uses the first preferred ID that exists (override with `model`).
   # Preference lists as of 2026-11 (OpenAI model docs / Gemini image-generation docs).
-  # Prices are left null on purpose – fill them from the providers' pricing pages;
-  # token usage is always logged so cost can be computed afterwards.
+  # Prices from the providers' pricing pages (null = unknown, the cap then uses
+  # est_usd_per_call); token usage is always logged so cost can be recomputed.
   models:
     openai:
       enabled: true
@@ -282,10 +282,12 @@ stylize:
       prefer: [gpt-image-2.6-sunburst, gpt-image-2.5-sunburst, gpt-image-2.5-flare, gpt-image-2]
       size: 1024x1024
       quality: high
-      price_per_1m_tokens: {input_text: null, input_image: null, output_image: null}
-      # Per-call estimates for the spending cap while prices are null. Deliberately on
-      # the high side; replace with values from the pricing page.
-      est_usd_per_call: {default: 0.08, gpt-image-2.6-sunburst: 0.06}
+      # developers.openai.com/api/docs/pricing, 2026-12-02, Standard tier (same for
+      # gpt-image-2.6/2.5 sunburst and flare, gpt-image-2)
+      price_per_1m_tokens: {input_text: 5.0, input_image: 8.0, output_image: 30.0}
+      # Per-call estimate: the cap checks it before each call (real cost is charged
+      # afterwards). Measured 0.061-0.062 per 1024 px call.
+      est_usd_per_call: {default: 0.065}
     gemini:
       enabled: true
       model: null
