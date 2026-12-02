@@ -205,15 +205,14 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
       2.5), zoom 2.9 % on a frame that is half background (306° r-003_c+012) and 0.4 %
       on two more; adds some tree crowns on meadows. GPT Image 2.5: dithered, turns the
       lake into a blue pattern with invented dots, zoom 5.6 % on the lake. Nano Banana
-      2.1: mostly a filtered photo (flat share = render's, 0.09), invents a water strip
-      (126° r-001_c-013) and a train. Gemini 3 Pro Image: posterised, few details; on the
+      2.1: mostly a filtered photo (flat share = render's, 0.09) and adds a train; the
+      blue strip on 126° r-001_c-013 is the real Sihl (grey-brown in the mesh, water in
+      the class mask), which GPT 2.6 drew as meadow (see the water check below). Gemini 3 Pro Image: posterised, few details; on the
       forest frame it shrank the image into a frame (zoom 7.3 %). All Gemini outputs
       sit within 0.2 px. Both Gemini models and GPT 2.5 copy the mesh tile seams on the
       open lake as hard colour patches (input problem for the lake handling, Phase 3).
-      Checks as expected not yet usable: everything is rejected, the render itself
-      fails recall (0.32–0.66) and flat share – calibrate in the self-test.
-      Consequence for the checks: GPT 2.6's 1–2 px shift is systematic, so measure it
-      and shift the drawing back (sub-pixel) before judging, instead of rejecting.
+      The first checks rejected everything (the render itself failed recall and flat
+      share); GPT 2.6's 1–2 px shift is systematic, so the checks now undo it (below).
 - [x] **Prompt rewrite: how to draw, never what.** Fidelity first (add/remove nothing, same
       pixel), flat colours with thin dark outlines, 2–3 tones per area, every area keeps its
       hue, no text. One allowed change: summer foliage on leaf-off trees. Remove all nouns
@@ -231,16 +230,36 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
       large_blocks 3, too empty 230. Teacher-choice set (`selections/teacher_choice`):
       8 frames, one per direction (residential ×2, one with the rail line; large blocks
       ×2; shore; forest; open lake; park). Still open: the ~400-frame training set.
-- [ ] **Automatic checks** (`pipeline/checks.py`, first version: position/zoom work;
-      structure, water, photo-copy and colour thresholds still uncalibrated – the render
-      itself fails them) against our own render data:
+- [x] **Automatic checks** (`pipeline/checks.py`) against our own render data:
       position (≤ 1 px shift, ≤ 0.2 % zoom), structure (≥ ~87 % of depth edges drawn),
       water (class mask), colour per building (building-ID mask + render colour),
       trees (green where vegetation, no green elsewhere), photo-copy (flat-pixel share),
       text (OCR; `tesseract` needs approval to install). Up to 3 tries, then drop.
-- [ ] **Self-test of the checks:** damage good drawings on purpose (shift, zoom, delete/invent
+      Rewritten 2026-12-02: every measure is relative to the frame's own render, so the
+      render passes its own checks. Global shift ≤ 4 px is measured (phase correlation
+      of colour edges, soft mask) and undone, the aligned drawing goes to
+      `teacher/aligned/`; residual ≤ 1 px. New measures: missing buildings (outline
+      recall per building), invented outlines (worst 64 px cell, drawn-edge share minus
+      the render's), water invented (worst 96 px cell, so scattered blue glass does not
+      count) and water lost (class mask only: rivers are grey-brown in the mesh but must
+      be drawn as water), trees relative to the render, photo-copy = correlation of fine
+      texture with the render (replaces the flat share, which depended on content),
+      colour per wall/roof part incl. grey parts turned colourful. Frames without
+      structure (open lake, < 2 % edge pixels) skip position/zoom/structure.
+      Not done: text (OCR needs `tesseract`, ask first) and the retry loop (with the
+      training run). Result on the 32 teacher-choice drawings: GPT 2.6 passes 5/8 –
+      rejected for zoom 1.0 % (306°) and on all three frames with the Sihl (drawn as
+      meadow or grey: water lost 1.0); Nano Banana fails photo-copy on 6/8 (0.36–0.55).
+- [x] **Self-test of the checks:** damage good drawings on purpose (shift, zoom, delete/invent
       a block, grey water, orange roofs) and confirm the right check fires; tune thresholds
       in both directions.
+      Done 2026-12-02: `pipeline/checks_selftest.py` on the 8 GPT 2.6 drawings (shift
+      undone), 11 cases. Caught: shift 6 px 7/8, zoom 1 % 7/8, delete block 6/6, invent
+      block 3/3, paint pond 7/7, grey water 2/2, orange buildings 6/6, brown trees 7/7,
+      photo-copy 7/8; a 3 px shift passes after correction. The misses are the open-lake
+      frame (nothing to register, no land). Thresholds set between the ok and damaged
+      values (in `config.yaml` with the observed ranges); tight margin only for invented
+      (ok ≤ 0.40, damaged ≥ 0.48) – recheck on the training set.
 - [x] **Spending cap** in `stylize.py` (hard dollar limit per run), every call in `runs.jsonl`.
       Done 2026-12-02: `--max-usd` (default `stylize.budget.max_usd_per_run` = $5); each
       call is charged its real cost, or `est_usd_per_call` while prices are null (failed
@@ -339,6 +358,7 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-01 | Dimetric elevation 30° instead of 26.565° (supersedes the line above) | lines at 45° to the view climb sin(el) px/px: 26.565° gave 2.24:1, 30° gives exact 2:1 (checked against Blender); same as Basel/Toronto. Style re-confirmed on `zh_wollishofen` at 30° (3 GPT Image 2.6 calls, `pixel_chunky_bright`): same look; shift 1.4–2.4 px (26.565°: 2.0), zoom ≤ 0.005 % (0.12 %), depth-edge recall 0.59–0.62 (0.63), flat share 0.22–0.24 (0.16), hue 5–7° (4°) |
 | 2026-12-02 | Main azimuth 36° for Zürich (other directions 36 + k·90°, 81 + k·90°) | 45° to the street grid, lake side; auto flipped on larger tiles |
 | 2026-12-02 | Start with Stadt Zürich (textured 3D mesh, CC0) instead of Thalwil | the mesh input matches Basel/London/Toronto; Thalwil has none |
-| 2026-12-02 | Teacher: GPT Image 2.6 (sunburst), after 8 lattice frames × 4 models | only real pixel art in all place types; Gemini models filter/posterise the photo and invent water; GPT 2.5 dithers and patterns the lake. Its 1–2 px shift is to be corrected, not rejected |
+| 2026-12-02 | Teacher: GPT Image 2.6 (sunburst), after 8 lattice frames × 4 models | only real pixel art in all place types; Gemini models filter/posterise the photo; GPT 2.5 dithers and patterns the lake. Its 1–2 px shift is to be corrected, not rejected |
+| 2026-12-02 | Checks relative to the frame's own render; teacher shift ≤ 4 px is undone, not rejected; water truth = class mask | absolute thresholds failed the render itself; GPT 2.6 shifts 1–2 px every time; the Sihl looks grey-brown in the mesh |
 | 2026-12-02 | Hard spending cap per `stylize.py` run ($5 default) with per-call estimates while prices are unknown | CLAUDE.md: no paid run beyond what was asked; a failed loop must not burn money |
 | 2026-12-01 | Adopt the teacher/student method (GPT Image 2.6 teacher → Qwen-Image-2.1-Turbo LoRA, joint latent per direction) | Basel/London/Toronto: consistent, seamless, ≈ $100 for a whole city; see docs/teacher-student.md |

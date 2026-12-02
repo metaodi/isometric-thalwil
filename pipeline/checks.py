@@ -1,50 +1,87 @@
-"""Automatic checks for teacher drawings (first version; see ROADMAP Phase 2).
+"""Automatic checks for teacher drawings (ROADMAP Phase 2).
 
+    python pipeline/checks.py --area wollishofen --selection teacher_choice [--glob '*.png']
     python pipeline/checks.py --tile zh_wollishofen [--glob 'openai_teacher_*.png']
 
-Compares each drawing in out/<tile>/<projection>/stylized/ with its render:
-* position: global shift (phase correlation of edge maps, sub-pixel) and zoom
-  (shift measured separately in the four image quadrants). Basel: <= 1 px, <= 0.2 %.
-* structure: share of depth-discontinuity edges of the render that have a drawn edge
-  within 2 px (Basel: >= 87 %), and share of drawn strong edges that have no render
-  edge (depth, normal or class) within 3 px ("invented outlines").
-* water: pixels with a water-like colour outside the water class (and vice versa).
-* flat: share of pixels whose 3x3 neighbourhood is nearly uniform (London's photo-copy
-  check: a filtered photo is not flat, pixel art mostly is).
-* colour: per building (ID mask), the hue difference between render and drawing.
-Writes stylized/checks.json and prints a table. Thresholds are in config.yaml (checks).
+Each drawing is compared with its own render data (colour, depth in cm, class mask,
+building-ID mask). All measures are taken relative to the render, so a check means the
+same in a lake frame and in a dense quarter. Thresholds: config.yaml `checks`
+(calibrated with checks_selftest.py).
 
-    python pipeline/checks.py --area wollishofen --selection teacher_choice
-
-checks every selected frame's <frame>/teacher/ drawings (summary in
-selections/<name>_checks.json).
+* position: global shift of the drawing (phase correlation of colour-edge maps,
+  sub-pixel); only if the render has enough edges (`min_edge_share`, not on open
+  water), otherwise position, zoom and structure are skipped. Shifts up to `max_correctable_shift_px` are undone (the teacher shifts
+  by 1-2 px systematically) and the aligned drawing is saved to <dir>/aligned/; the
+  residual must be <= `max_shift_px`. zoom: shift measured per quadrant, <= `max_zoom_pct`.
+* structure: silhouette edges of the render (depth jumps >= `depth_jump_m` and
+  building outlines) that have a drawn colour edge within 2 px, as a ratio to the same
+  recall measured on the render itself (`min_recall_ratio`).
+* buildings missing: per building with a clear outline in the render, the outline
+  recall in the drawing; a building counts as missing below `building_min_recall`.
+  Fail if the missing buildings cover > `max_missing_building_share` of building pixels.
+* invented: per 64 px cell, share of drawn-edge pixels minus the render's own share;
+  the worst cell (`max_invented_cell`) – an added block is a cell full of new outlines.
+* water: water-coloured pixels where the render has neither water nor water colour,
+  worst 96 px cell (`max_water_invented`; scattered blue roofs stay low, a painted
+  pond does not), and water-class pixels that lost their water colour
+  (`max_water_lost`; class mask only, so a grey-brown river must be drawn as water).
+* trees: share of vegetation pixels drawn green (`min_vegetation_green`, relative to
+  the render) and extra green on roads/buildings/roofs (`max_green_elsewhere`).
+* photo-copy: correlation of fine detail (high-pass) between render and drawing; a
+  filtered photo keeps the render's texture, a redrawing does not (`max_detail_corr`).
+* colour: per building part (wall / roof of one building), the drawing keeps the hue
+  (<= `max_building_hue_deg`) or, for grey parts, stays unsaturated; fail if more than
+  `max_buildings_hue_off` of the parts change colour.
+* text: not checked yet (needs OCR; tesseract install needs approval).
+Writes <dir>/checks.json (and selections/<name>_checks.json) and prints a table.
 """
 
 from __future__ import annotations
 
 import argparse
-import colorsys
 import json
 import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).parent))
 from common import load_config, write_json  # noqa: E402
 
+WATER, VEG, ROAD, BUILDING, ROOF, GROUND = 3, 4, 2, 5, 6, 1
 
-def gray(rgb):
-    return np.asarray(Image.fromarray(rgb).convert("L"), float)
+DEFAULTS = {
+    "max_correctable_shift_px": 4.0,
+    "max_shift_px": 1.0,
+    "max_zoom_pct": 0.2,
+    "depth_jump_m": 2.0,
+    "edge_min": 40.0,
+    "min_edge_share": 0.02,
+    "min_recall_ratio": 0.7,
+    "building_min_px": 300,
+    "building_min_recall": 0.25,
+    "max_missing_building_share": 0.05,
+    "max_invented_cell": 0.5,
+    "max_water_invented": 0.003,
+    "max_water_lost": 0.3,
+    "min_vegetation_green": 0.7,
+    "max_green_elsewhere": 0.1,
+    "max_detail_corr": 0.5,
+    "max_building_hue_deg": 40,
+    "max_buildings_hue_off": 0.15,
+}
 
 
-def edge_mag(img: np.ndarray, blur=1.0) -> np.ndarray:
-    g = np.asarray(
-        Image.fromarray(img.astype(np.uint8)).filter(ImageFilter.GaussianBlur(blur)), float
-    )
-    return np.hypot(ndimage.sobel(g, 0), ndimage.sobel(g, 1))
+# ---------------------------------------------------------------- pure helpers
+def colour_edges(rgb: np.ndarray, blur: float = 0.7) -> np.ndarray:
+    """Max over R, G, B of the Sobel gradient magnitude (colour edges, 0..~1000)."""
+    out = np.zeros(rgb.shape[:2])
+    for c in range(3):
+        g = ndimage.gaussian_filter(rgb[..., c].astype(float), blur)
+        out = np.maximum(out, np.hypot(ndimage.sobel(g, 0), ndimage.sobel(g, 1)))
+    return out
 
 
 def phase_shift(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
@@ -70,123 +107,383 @@ def phase_shift(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
     return float(dy), float(dx)
 
 
-def check_dir(d: Path, sub: str, pattern: str, th: dict) -> list[dict]:
-    """Check every drawing d/sub/<pattern> against the render in d; writes checks.json."""
-    rgba = np.asarray(Image.open(d / "render_color.png").convert("RGBA"))
-    valid = rgba[..., 3] > 127
-    inner = ndimage.binary_erosion(valid, iterations=6)
-    render = rgba[..., :3]
-    depth = np.asarray(Image.open(d / "render_depth16.png")).astype(float)
-    ids = np.asarray(Image.open(d / "render_mask_ids.png"))
-    code = np.asarray(Image.open(d / "render_building_ids.png").convert("RGB")).astype(np.int64)
-    bids = (code[..., 0] << 16) | (code[..., 1] << 8) | code[..., 2]
+def shift_and_zoom(ref: np.ndarray, img: np.ndarray) -> tuple[float, float, float]:
+    """(dy, dx, zoom) of img against ref (edge maps); zoom from the four quadrants."""
+    dy, dx = phase_shift(ref, img)
+    h, w = ref.shape
+    q = {}
+    for name, (ys, xs) in {
+        "tl": (slice(0, h // 2), slice(0, w // 2)),
+        "tr": (slice(0, h // 2), slice(w // 2, w)),
+        "bl": (slice(h // 2, h), slice(0, w // 2)),
+        "br": (slice(h // 2, h), slice(w // 2, w)),
+    }.items():
+        q[name] = phase_shift(ref[ys, xs], img[ys, xs])
+    zoom_x = ((q["tr"][1] + q["br"][1]) - (q["tl"][1] + q["bl"][1])) / 2 / (w / 2)
+    zoom_y = ((q["bl"][0] + q["br"][0]) - (q["tl"][0] + q["tr"][0])) / 2 / (h / 2)
+    zoom = zoom_x if abs(zoom_x) > abs(zoom_y) else zoom_y
+    return dy, dx, float(zoom)
 
-    # render edges: depth discontinuities (geometry) + class/building boundaries
-    dz = np.hypot(ndimage.sobel(depth, 0), ndimage.sobel(depth, 1))
-    depth_edges = (dz > np.percentile(dz[inner], 92)) & inner
-    cls_edges = (
-        (ids != np.roll(ids, 1, 0))
-        | (ids != np.roll(ids, 1, 1))
-        | (bids != np.roll(bids, 1, 0))
-        | (bids != np.roll(bids, 1, 1))
-    ) & inner
-    any_render_edge = (
-        depth_edges
-        | cls_edges
-        | (edge_mag(gray(render)) > np.percentile(edge_mag(gray(render))[inner], 85))
+
+def unshift(rgb: np.ndarray, dy: float, dx: float) -> np.ndarray:
+    """Move the drawing back by (dy, dx) (bilinear, edge pixels repeated)."""
+    out = np.empty_like(rgb, dtype=float)
+    for c in range(rgb.shape[2]):
+        out[..., c] = ndimage.shift(rgb[..., c].astype(float), (-dy, -dx), order=1, mode="nearest")
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
+def hsv(rgb: np.ndarray) -> np.ndarray:
+    """HSV with hue in degrees and saturation / value in 0..1."""
+    a = np.asarray(Image.fromarray(rgb).convert("HSV")).astype(float)
+    return np.stack([a[..., 0] * 360 / 255, a[..., 1] / 255, a[..., 2] / 255], -1)
+
+
+def water_coloured(h: np.ndarray) -> np.ndarray:
+    """Blue to teal, clearly saturated (lake in the render is ~180 deg)."""
+    return (h[..., 0] >= 165) & (h[..., 0] <= 250) & (h[..., 1] >= 0.3) & (h[..., 2] >= 0.15)
+
+
+def green(h: np.ndarray) -> np.ndarray:
+    return (h[..., 0] >= 55) & (h[..., 0] <= 165) & (h[..., 1] >= 0.2) & (h[..., 2] >= 0.08)
+
+
+def silhouettes(depth_m: np.ndarray, bids: np.ndarray, jump_m: float) -> np.ndarray:
+    """Pixels on a depth jump (>= jump_m to a 4-neighbour) or on a building outline."""
+    e = np.zeros(depth_m.shape, bool)
+    for ax in (0, 1):
+        dz = np.abs(np.diff(depth_m, axis=ax))
+        bd = np.diff(bids, axis=ax) != 0
+        j = (dz >= jump_m) | bd
+        sl_a = [slice(None)] * 2
+        sl_b = [slice(None)] * 2
+        sl_a[ax] = slice(0, -1)
+        sl_b[ax] = slice(1, None)
+        e[tuple(sl_a)] |= j
+        e[tuple(sl_b)] |= j
+    return e
+
+
+def near(mask: np.ndarray, radius: float) -> np.ndarray:
+    """Pixels within `radius` of a True pixel of mask."""
+    if not mask.any():
+        return np.zeros_like(mask)
+    return ndimage.distance_transform_edt(~mask) <= radius
+
+
+def building_recall(
+    outline: np.ndarray, drawn_near: np.ndarray, bids: np.ndarray, min_px: int
+) -> dict[int, tuple[float, int]]:
+    """Per building with >= min_px pixels: (share of its outline pixels near a drawn
+    edge, building pixel count)."""
+    ids, counts = np.unique(bids[bids > 0], return_counts=True)
+    big = ids[counts >= min_px]
+    if not len(big):
+        return {}
+    px = dict(zip(ids.tolist(), counts.tolist(), strict=True))
+    on = outline & np.isin(bids, big)
+    lab = bids[on]
+    hit = drawn_near[on]
+    tot = np.bincount(np.searchsorted(big, lab), minlength=len(big))
+    got = np.bincount(np.searchsorted(big, lab), weights=hit, minlength=len(big))
+    return {int(b): (float(got[i] / tot[i]), px[int(b)]) for i, b in enumerate(big) if tot[i] >= 20}
+
+
+def cell_density_excess(a: np.ndarray, b: np.ndarray, base: np.ndarray, cell: int = 64) -> float:
+    """Largest (share of a) - (share of b) over cell x cell blocks (half-cell steps),
+    counted over the base pixels of each block (blocks with < half base are skipped)."""
+    h, w = base.shape
+    best = 0.0
+    for y in range(0, h - cell + 1, cell // 2):
+        for x in range(0, w - cell + 1, cell // 2):
+            m = base[y : y + cell, x : x + cell]
+            n = int(m.sum())
+            if n < cell * cell // 2:
+                continue
+            da = a[y : y + cell, x : x + cell][m].sum() / n
+            db = b[y : y + cell, x : x + cell][m].sum() / n
+            best = max(best, float(da - db))
+    return best
+
+
+def detail_corr(a: np.ndarray, b: np.ndarray, mask: np.ndarray, sigma: float = 1.5) -> float:
+    """Correlation of the high-pass (fine texture) of two grey images inside mask."""
+
+    def hp(x):
+        x = x.astype(float)
+        return x - ndimage.gaussian_filter(x, sigma)
+
+    ha, hb = hp(a)[mask], hp(b)[mask]
+    if ha.size < 100 or ha.std() == 0 or hb.std() == 0:
+        return 0.0
+    return float(np.corrcoef(ha, hb)[0, 1])
+
+
+def part_colour_off(
+    r_hsv: np.ndarray, d_hsv: np.ndarray, bids: np.ndarray, ids: np.ndarray, th: dict
+) -> tuple[float | None, float | None]:
+    """(median hue difference of saturated parts, share of parts whose colour changed).
+    A part is the wall or roof of one building (>= 100 px). Saturated parts (render
+    sat >= 0.15) change if the hue moves > max_building_hue_deg; grey parts change if
+    the drawing makes them clearly coloured (sat >= 0.4)."""
+    key = bids.astype(np.int64) * 8 + ids
+    sel = (bids > 0) & ((ids == BUILDING) | (ids == ROOF))
+    parts, inv, counts = np.unique(key[sel], return_inverse=True, return_counts=True)
+    if not len(parts):
+        return None, None
+
+    def mean_rgb_hsv(h):
+        # circular mean of hue weighted by saturation, mean sat
+        ang = np.deg2rad(h[sel][:, 0])
+        w = h[sel][:, 1]
+        sx = np.bincount(inv, weights=np.cos(ang) * w)
+        sy = np.bincount(inv, weights=np.sin(ang) * w)
+        sat = np.bincount(inv, weights=w) / counts
+        return np.rad2deg(np.arctan2(sy, sx)) % 360, sat
+
+    hr, sr = mean_rgb_hsv(r_hsv)
+    hd, sd = mean_rgb_hsv(d_hsv)
+    ok = counts >= 100
+    dh = np.abs(hr - hd)
+    dh = np.minimum(dh, 360 - dh)
+    satd = ok & (sr >= 0.15)
+    grey = ok & (sr < 0.15)
+    off = (satd & (dh > th["max_building_hue_deg"])) | (grey & (sd >= 0.4))
+    n = int(ok.sum())
+    if n == 0:
+        return None, None
+    return (float(np.median(dh[satd])) if satd.any() else None), float(off.sum() / n)
+
+
+# ---------------------------------------------------------------- per render dir
+class RenderData:
+    def __init__(self, d: Path, th: dict):
+        rgba = np.asarray(Image.open(d / "render_color.png").convert("RGBA"))
+        self.valid = rgba[..., 3] > 127
+        self.inner = ndimage.binary_erosion(self.valid, iterations=6)
+        self.rgb = rgba[..., :3].copy()
+        self.ids = np.asarray(Image.open(d / "render_mask_ids.png"))
+        code = np.asarray(Image.open(d / "render_building_ids.png").convert("RGB")).astype(np.int64)
+        self.bids = (code[..., 0] << 16) | (code[..., 1] << 8) | code[..., 2]
+        if (d / "render_depth_cm.png").exists():
+            meta = json.loads((d / "frame.json").read_text())
+            raw = np.asarray(Image.open(d / "render_depth_cm.png")).astype(float)
+            self.depth = np.where(raw > 0, raw * meta.get("depth_step_m", 0.05), 1e6)
+        else:  # single tiles: 16-bit normalised depth, jumps only roughly in metres
+            self.depth = np.asarray(Image.open(d / "render_depth16.png")).astype(float) / 10
+        self.hsv = hsv(self.rgb)
+        # soft mask for registration: a hard cut at the same place in both images
+        # would pull the correlation peak to zero shift
+        self.soft = ndimage.gaussian_filter(self.inner.astype(float), 12)
+        self.edges = colour_edges(self.rgb)
+        self.sil = silhouettes(self.depth, self.bids, th["depth_jump_m"]) & self.inner
+        self.outline = silhouettes(np.zeros_like(self.depth), self.bids, 1.0) & self.inner
+        self.drawn_self = self.edges > th["edge_min"]
+        self.self_near = near(self.drawn_self, 2)
+        # enough structure to measure shift and zoom?
+        self.measurable = (
+            bool(self.inner.any())
+            and float(self.drawn_self[self.inner].mean()) >= th["min_edge_share"]
+        )
+        self.recall_self = float(self.self_near[self.sil].mean()) if self.sil.any() else None
+        self.bld_self = building_recall(
+            self.outline, self.self_near, self.bids * self.inner, th["building_min_px"]
+        )
+        self.water_c = water_coloured(self.hsv)
+        self.green_c = green(self.hsv)
+
+
+def check_drawing(rd: RenderData, out: np.ndarray, th: dict) -> tuple[dict, np.ndarray]:
+    """Metrics and failed checks of one drawing (RGB, render size); also returns the
+    aligned drawing."""
+    inner = rd.inner
+    o_edges = colour_edges(out)
+    if rd.measurable:
+        dy, dx, zoom = shift_and_zoom(rd.edges * rd.soft, o_edges * rd.soft)
+    else:  # e.g. open lake: nothing to register against
+        dy, dx, zoom = 0.0, 0.0, 0.0
+    shift = float(np.hypot(dy, dx))
+    if rd.measurable and 0.05 < shift <= th["max_correctable_shift_px"]:
+        out = unshift(out, dy, dx)
+        o_edges = colour_edges(out)
+        rdy, rdx, _ = shift_and_zoom(rd.edges * rd.soft, o_edges * rd.soft)
+        residual = float(np.hypot(rdy, rdx))
+    else:
+        residual = shift
+    drawn = o_edges > th["edge_min"]
+    drawn_near = near(drawn, 2)
+
+    recall = float(drawn_near[rd.sil].mean()) if rd.sil.any() else None
+    ratio = recall / rd.recall_self if recall is not None and rd.recall_self else None
+
+    bld = building_recall(rd.outline, drawn_near, rd.bids * inner, th["building_min_px"])
+    judged = [b for b, (r, _) in rd.bld_self.items() if r >= 0.6 and b in bld]
+    tot_px = sum(rd.bld_self[b][1] for b in judged)
+    miss = [b for b in judged if bld[b][0] < th["building_min_recall"]]
+    missing_share = sum(rd.bld_self[b][1] for b in miss) / tot_px if tot_px else 0.0
+
+    invented_cell = cell_density_excess(drawn, rd.drawn_self, inner)
+
+    o_hsv = hsv(out)
+    o_water = water_coloured(o_hsv)
+    water_cls = rd.ids == WATER
+    no_water = inner & ~near(water_cls | rd.water_c, 4)
+    water_inv = cell_density_excess(o_water & no_water, np.zeros_like(no_water), no_water, 96)
+    # the class mask is the truth: rivers look grey-brown in the mesh texture, but must
+    # still be drawn as water
+    wcore = ndimage.binary_erosion(water_cls, iterations=4) & inner
+    water_lost = float((~o_water[wcore]).mean()) if wcore.sum() >= 500 else None
+
+    veg = inner & (rd.ids == VEG)
+    o_green = green(o_hsv)
+    veg_green = (
+        float(o_green[veg].mean() / max(rd.green_c[veg].mean(), o_green[veg].mean(), 1e-9))
+        if veg.sum() >= 500
+        else None
     )
-    dist_any = ndimage.distance_transform_edt(~any_render_edge)
-    r_edge = edge_mag(gray(render))
+    other = inner & np.isin(rd.ids, (ROAD, BUILDING, ROOF))
+    green_else = (
+        float(max(o_green[other].mean() - rd.green_c[other].mean(), 0.0))
+        if other.sum() >= 5000
+        else None
+    )
 
-    rows = []
+    land = inner & (rd.ids != WATER)
+    g_r = np.asarray(Image.fromarray(rd.rgb).convert("L"))
+    g_o = np.asarray(Image.fromarray(out).convert("L"))
+    dcorr = detail_corr(g_r, g_o, land)
+
+    hue_med, hue_off = part_colour_off(rd.hsv, o_hsv, rd.bids * inner, rd.ids, th)
+
+    res = dict(
+        measurable=rd.measurable,
+        shift_px=round(shift, 2),
+        dx=round(dx, 2),
+        dy=round(dy, 2),
+        residual_shift_px=round(residual, 2),
+        zoom_pct=round(100 * abs(zoom), 3),
+        recall=None if recall is None else round(recall, 3),
+        recall_ratio=None if ratio is None else round(ratio, 3),
+        buildings_judged=len(judged),
+        buildings_missing=len(miss),
+        missing_building_share=round(missing_share, 4),
+        invented_cell=round(invented_cell, 3),
+        water_invented=round(water_inv, 5),
+        water_lost=None if water_lost is None else round(water_lost, 3),
+        vegetation_green=None if veg_green is None else round(veg_green, 3),
+        green_elsewhere=None if green_else is None else round(green_else, 3),
+        detail_corr=round(dcorr, 3),
+        building_hue_median_deg=None if hue_med is None else round(hue_med, 1),
+        buildings_hue_off_share=None if hue_off is None else round(hue_off, 3),
+    )
+    res["fails"] = failed_checks(res, th)
+    res["accepted"] = not res["fails"]
+    return res, out
+
+
+def failed_checks(r: dict, th: dict) -> list[str]:
+    f = []
+    if (
+        r["shift_px"] > th["max_correctable_shift_px"]
+        or r["residual_shift_px"] > th["max_shift_px"]
+    ):
+        f.append("position")
+    if r["zoom_pct"] > th["max_zoom_pct"]:
+        f.append("zoom")
+    if (
+        r["measurable"]
+        and r["recall_ratio"] is not None
+        and r["recall_ratio"] < th["min_recall_ratio"]
+    ):
+        f.append("structure")
+    if r["missing_building_share"] > th["max_missing_building_share"]:
+        f.append("missing")
+    if r["invented_cell"] > th["max_invented_cell"]:
+        f.append("invented")
+    if r["water_invented"] > th["max_water_invented"] or (
+        r["water_lost"] is not None and r["water_lost"] > th["max_water_lost"]
+    ):
+        f.append("water")
+    if (
+        r["vegetation_green"] is not None and r["vegetation_green"] < th["min_vegetation_green"]
+    ) or (r["green_elsewhere"] is not None and r["green_elsewhere"] > th["max_green_elsewhere"]):
+        f.append("trees")
+    if r["detail_corr"] > th["max_detail_corr"]:
+        f.append("photo-copy")
+    if (
+        r["buildings_hue_off_share"] is not None
+        and r["buildings_hue_off_share"] > th["max_buildings_hue_off"]
+    ):
+        f.append("colour")
+    return f
+
+
+def load_drawing(path: Path, size: tuple[int, int]) -> np.ndarray:
+    im = Image.open(path).convert("RGB")
+    if im.size != size:
+        im = im.resize(size, Image.LANCZOS)
+    return np.asarray(im)
+
+
+def check_dir(d: Path, sub: str, pattern: str, th: dict, save_aligned: bool = True) -> list[dict]:
+    """Check every drawing d/sub/<pattern> against the render in d; writes checks.json.
+    The render's own input image (input*.png) is listed as reference without verdict."""
     files = sorted((d / sub).glob(pattern))
+    if not files:
+        return []
+    rd = RenderData(d, th)
+    size = rd.rgb.shape[1::-1]
     ref = [f for f in files if f.name.startswith("input")]
     files = ref[:1] + [f for f in files if not f.name.startswith("input")]
+    rows = []
     for f in files:
-        out = np.asarray(Image.open(f).convert("RGB").resize(render.shape[1::-1], Image.LANCZOS))
-        o_edge = edge_mag(gray(out))
-        # position: global and per-quadrant shifts -> zoom estimate
-        dy, dx = phase_shift(r_edge * inner, o_edge * inner)
-        h, w = inner.shape
-        q = {}
-        for name, (ys, xs) in {
-            "tl": (slice(0, h // 2), slice(0, w // 2)),
-            "tr": (slice(0, h // 2), slice(w // 2, w)),
-            "bl": (slice(h // 2, h), slice(0, w // 2)),
-            "br": (slice(h // 2, h), slice(w // 2, w)),
-        }.items():
-            q[name] = phase_shift((r_edge * inner)[ys, xs], (o_edge * inner)[ys, xs])
-        zoom_x = ((q["tr"][1] + q["br"][1]) - (q["tl"][1] + q["bl"][1])) / 2 / (w / 2)
-        zoom_y = ((q["bl"][0] + q["br"][0]) - (q["tl"][0] + q["tr"][0])) / 2 / (h / 2)
-        # structure
-        o_strong = (o_edge > np.percentile(o_edge[inner], 85)) & inner
-        dist_o = ndimage.distance_transform_edt(~o_strong)
-        recall = float((dist_o[depth_edges] <= 2).mean())
-        invented = float((dist_any[o_strong] > 3).mean())
-        # water colour outside water class
-        hsv = np.asarray(Image.fromarray(out).convert("HSV")).astype(float)
-        bluish = (hsv[..., 0] > 135) & (hsv[..., 0] < 180) & (hsv[..., 1] > 90) & (hsv[..., 2] > 60)
-        water_out = float(
-            (bluish & inner & (ids != 3)).mean() / max((inner & (ids != 3)).mean(), 1e-9)
-        )
-        # flat share (3x3 neighbourhood range small)
-        g = gray(out)
-        rng = ndimage.maximum_filter(g, 3) - ndimage.minimum_filter(g, 3)
-        flat = float((rng[inner] < 6).mean())
-        # colour per building: hue distance (only reasonably saturated buildings)
-        hue_d = []
-        for k in np.unique(bids[inner & (bids > 0)]):
-            m = inner & (bids == k)
-            if m.sum() < 150:
-                continue
-            a = render[m].mean(0) / 255
-            b = out[m].mean(0) / 255
-            ha, sa, _ = colorsys.rgb_to_hsv(*a)
-            hb, sb, _ = colorsys.rgb_to_hsv(*b)
-            if sa < 0.15:
-                continue
-            dh = abs(ha - hb)
-            hue_d.append(min(dh, 1 - dh) * 360)
-        hue_med = float(np.median(hue_d)) if hue_d else None
-        hue_bad = (
-            float(np.mean(np.array(hue_d) > th.get("max_building_hue_deg", 40))) if hue_d else None
-        )
-
-        res = dict(
-            output=f.name,
-            shift_px=round(float(np.hypot(dx, dy)), 2),
-            dx=round(dx, 2),
-            dy=round(dy, 2),
-            zoom_pct=round(100 * max(abs(zoom_x), abs(zoom_y)), 3),
-            depth_edge_recall=round(recall, 3),
-            invented_edges=round(invented, 3),
-            water_colour_outside_water=round(water_out, 4),
-            flat_share=round(flat, 3),
-            building_hue_median_deg=None if hue_med is None else round(hue_med, 1),
-            buildings_hue_off_share=None if hue_bad is None else round(hue_bad, 3),
-        )
-        fails = []
-        if res["shift_px"] > th.get("max_shift_px", 1.0):
-            fails.append("position")
-        if res["zoom_pct"] > th.get("max_zoom_pct", 0.2):
-            fails.append("zoom")
-        if recall < th.get("min_depth_edge_recall", 0.87):
-            fails.append("structure")
-        if water_out > th.get("max_water_outside", 0.005):
-            fails.append("water")
-        if flat < th.get("min_flat_share", 0.45):
-            fails.append("photo-copy")
-        if hue_bad is not None and hue_bad > th.get("max_buildings_hue_off", 0.15):
-            fails.append("colour")
-        res["fails"] = fails
-        res["accepted"] = not fails
-        if f.name.startswith("input"):  # the render itself: calibration reference, no verdict
+        res, aligned = check_drawing(rd, load_drawing(f, size), th)
+        res = {"output": f.name, **res}
+        if f.name.startswith("input"):
             res["reference"] = True
+        elif save_aligned and res["accepted"]:
+            (d / sub / "aligned").mkdir(exist_ok=True)
+            Image.fromarray(aligned).save(d / sub / "aligned" / f.name)
         rows.append(res)
-
-    if rows:
-        write_json(d / sub / "checks.json", rows)
+    write_json(d / sub / "checks.json", rows)
     return rows
+
+
+def thresholds(cfg: dict) -> dict:
+    return {**DEFAULTS, **(cfg.get("checks") or {})}
+
+
+def print_table(rows: list[dict]) -> None:
+    def fmt(v, spec):
+        return format(v, spec) if v is not None else " " * (int(spec.split(".")[0]) - 1) + "-"
+
+    print(
+        f"{'frame':18s} {'output':28s} {'shift':>5s} {'resid':>5s} {'zoom%':>5s} {'rec/r':>5s} "
+        f"{'miss':>5s} {'inv':>5s} {'w_inv':>6s} {'w_lost':>6s} {'vegG':>5s} {'grnX':>5s} "
+        f"{'dcorr':>5s} {'hueX':>5s}  result"
+    )
+    for r in rows:
+        verdict = (
+            "(reference: the render itself)"
+            if r.get("reference")
+            else "OK" if r["accepted"] else "REJECT: " + ", ".join(r["fails"])
+        )
+        print(
+            f"{r.get('frame', '')[:18]:18s} {r['output'][:28]:28s} {r['shift_px']:5.2f} "
+            f"{r['residual_shift_px']:5.2f} {r['zoom_pct']:5.2f} {fmt(r['recall_ratio'], '5.2f')} "
+            f"{r['missing_building_share']:5.3f} {r['invented_cell']:5.2f} "
+            f"{r['water_invented']:6.4f} {fmt(r['water_lost'], '6.2f')} "
+            f"{fmt(r['vegetation_green'], '5.2f')} {fmt(r['green_elsewhere'], '5.2f')} "
+            f"{r['detail_corr']:5.2f} {fmt(r['buildings_hue_off_share'], '5.2f')}  {verdict}"
+        )
+
+
+def selection_dirs(cfg: dict, area: str, selection: str, projection: str) -> list[Path]:
+    base = cfg["paths"]["out"] / area
+    sel = json.loads((base / "selections" / f"{selection}.json").read_text())
+    return [
+        base / f"{projection}_az{int(fr['az']):03d}" / "frames" / fr["id"] for fr in sel["selected"]
+    ]
 
 
 def main():
@@ -200,13 +497,10 @@ def main():
     ap.add_argument("--glob", default=None, help="default: *teacher*.png (tile), *.png (frames)")
     args = ap.parse_args()
     cfg = load_config()
-    th = cfg.get("checks", {})
+    th = thresholds(cfg)
     if args.area:
-        base = cfg["paths"]["out"] / args.area
-        sel = json.loads((base / "selections" / f"{args.selection}.json").read_text())
         jobs = [
-            (base / f"{args.projection}_az{int(fr['az']):03d}" / "frames" / fr["id"], "teacher")
-            for fr in sel["selected"]
+            (d, "teacher") for d in selection_dirs(cfg, args.area, args.selection, args.projection)
         ]
         pattern = args.glob or "*.png"
     else:
@@ -218,16 +512,10 @@ def main():
             r["frame"] = f"{d.parent.parent.name[-5:]}/{d.name}" if args.area else args.tile
             rows.append(r)
     if args.area:
-        write_json(base / "selections" / f"{args.selection}_checks.json", rows)
-    hdr = f"{'frame':18s} {'output':34s} {'shift':>6s} {'zoom%':>6s} {'recall':>7s} {'invent':>7s} {'water':>7s} {'flat':>6s} {'hue':>6s}  result"
-    print(hdr)
-    for r in rows:
-        print(
-            f"{r['frame'][:18]:18s} {r['output'][:34]:34s} {r['shift_px']:6.2f} {r['zoom_pct']:6.3f} {r['depth_edge_recall']:7.3f} "
-            f"{r['invented_edges']:7.3f} {r['water_colour_outside_water']:7.4f} {r['flat_share']:6.3f} "
-            f"{(r['building_hue_median_deg'] if r['building_hue_median_deg'] is not None else float('nan')):6.1f}  "
-            f"{'(reference: the render itself)' if r.get('reference') else 'OK' if r['accepted'] else 'REJECT: ' + ', '.join(r['fails'])}"
+        write_json(
+            cfg["paths"]["out"] / args.area / "selections" / f"{args.selection}_checks.json", rows
         )
+    print_table(rows)
 
 
 if __name__ == "__main__":
