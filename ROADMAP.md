@@ -328,6 +328,14 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
 Goal: one direction of all of Thalwil drawn as one seamless image.
 Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credit only).
 
+- [x] **Dataset export** (`pipeline/export_dataset.py --selection train_v1`, settings in
+      config `dataset`) → `out/datasets/train_v1/` (1.3 GB, not in git), ai-toolkit layout
+      `train|holdout/control|target/<stem>.png` + caption `.txt`, `manifest.json` with
+      the render sha256 per example. 2026-12-03: 334 full + 67 half examples (20 % of
+      training frames; drawing on one side of a random cut at 30–70 %, render with the
+      red frame on the other), 20 held-out controls (15 with a teacher target). Control
+      = `render_to_input` at full resolution, without the teacher's 0.5 pixelation.
+      Caption: infill prompt with trigger word `zrhpx`, how to draw, never what.
 - [ ] **Training setup:** ai-toolkit, Qwen-Image-2.1-Turbo (int8) + Turbo training adapter,
       LoRA rank 32, lr 1e-4, batch 1, 1024 px, ~3,000 steps, checkpoint every 500.
       Input convention: render with 2 px red frame + infill prompt (London/NYC), made
@@ -413,6 +421,7 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-03 | Zoom only from quadrants with a clear correlation peak; `--recheck` re-judges paid attempts | forest/lake texture gave random quadrant shifts: 276 → 320 accepted without new calls; self-test unchanged except 2 half-background frames |
 | 2026-12-03 | Trees judged only where the render is green; green on roofs reported only | lake-bed weed and mint roofs failed good drawings |
 | 2026-12-03 | Place type `dense` (built ≥ 45 %), shore from 15 % water, large blocks from 2500 px | with 5 % water the whole Innenstadt counted as shore; 4000 px matched < 1 % of frames |
+| 2026-12-03 | Student control at full resolution, no teacher pixelation; half examples are extra, not replacing full ones | the student draws from the plain render; every accepted frame keeps its full example |
 | 2026-12-02 | Training frames from 4 areas (Wollishofen + Innenstadt, Oerlikon, Höngg), 8 directions; held-out frames never overlap training frames | Wollishofen alone has 86 non-overlapping frames and no old town, track field, large blocks or vineyards |
 | 2026-12-02 | `chunks.py --prune` for new areas | disk: 62 GB free; texture copies, Blender backups and the unused orthophoto are ~60 % of a chunk |
 | 2026-12-02 | Hard spending cap per `stylize.py` run ($5 default) with per-call estimates while prices are unknown | CLAUDE.md: no paid run beyond what was asked; a failed loop must not burn money |

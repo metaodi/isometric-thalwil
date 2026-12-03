@@ -338,3 +338,23 @@ checks:
   max_detail_corr: 0.3            # good (GPT 2.6) <= 0.20, filtered photo 0.35-0.97
   max_building_hue_deg: 40
   max_buildings_hue_off: 0.25     # good <= 0.17, orange buildings >= 0.5
+
+# Phase 3 training set for the student (pipeline/export_dataset.py, ai-toolkit layout).
+dataset:
+  # Infill convention (London/NYC): a pure-red frame marks the part to draw. The control
+  # image is model_input.render_to_input at full resolution (the teacher's input
+  # pixelation, stylize.teacher_input_scale, is not used: the student draws from the
+  # plain render).
+  frame_px: 2
+  frame_colour: [255, 0, 0]
+  # Caption of every example. How to draw, never what; "zrhpx" is the LoRA trigger word.
+  prompt: >-
+    Fill in the outlined section in zrhpx style: clean isometric pixel art with bold
+    outlines and flat bright colours. Keep every shape, edge and colour area exactly
+    where it is in the input.
+  # Extra examples whose input is part finished drawing, part render (red frame around
+  # the render part), so the LoRA can extend finished areas. Share of training frames
+  # that get one, with the cut side random and its position within half_split.
+  half_share: 0.2
+  half_split: [0.3, 0.7]
+  seed: 0
