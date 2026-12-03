@@ -363,11 +363,18 @@ dataset:
 # docs/runpod.md is the runbook). Base and adapter as Tiny London (Qwen-Image-2.1-Turbo,
 # ai-toolkit arch qwen_image_2, Turbo training adapter on while training only).
 student:
-  base_model: Qwen/Qwen-Image-2.1-Turbo
+  # ai-toolkit's qwen_image_2 loader takes the Turbo weights as the single Comfy file
+  # (its docstring; Tiny London's file); configs, text encoder, VAE and processor come
+  # from extras (the diffusers repo). The diffusers Turbo repo as name_or_path left
+  # transformer weights on meta (2026-12-03).
+  base_model: Comfy-Org/Qwen-Image-2.1/diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors
+  extras: Qwen/Qwen-Image-2.1-Turbo
   arch: qwen_image_2
-  training_adapter: ostris/qwen_image_2_turbo_training_adapter
+  model_kwargs: {turbo: true}
+  # repo/owner/file form (ai-toolkit splits it into repo id and file name)
+  training_adapter: ostris/qwen_image_2_turbo_training_adapter/qwen_image_2_turbo_training_adapter_v1.safetensors
   process_type: diffusion_trainer   # older ai-toolkit archs use sd_trainer
-  quantize: false                   # bf16 transformer (14 GB); qfloat8 failed on meta tensors (ai-toolkit qwen_image_2, 2026-12-03)
+  quantize: false                   # the Comfy Turbo file is already int8 (convrot)
   quantize_te: true
   qtype: qfloat8
   qtype_te: qfloat8

@@ -51,6 +51,10 @@ def job_yaml(st: dict, name: str, ds_root: str, prompt: str, samples: list[str])
         "qtype_te": st["qtype_te"],
         "low_vram": False,
     }
+    if st.get("extras"):
+        model["extras_name_or_path"] = st["extras"]
+    if st.get("model_kwargs"):
+        model["model_kwargs"] = dict(st["model_kwargs"])
     if st.get("training_adapter"):
         model["assistant_lora_path"] = st["training_adapter"]
     process = {

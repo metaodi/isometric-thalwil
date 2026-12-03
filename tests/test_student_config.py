@@ -4,6 +4,8 @@ ST = {
     "base_model": "Qwen/Qwen-Image-2.1-Turbo",
     "arch": "qwen_image_2",
     "training_adapter": "ostris/adapter",
+    "extras": "Qwen/Qwen-Image-2.1-Turbo",
+    "model_kwargs": {"turbo": True},
     "process_type": "diffusion_trainer",
     "quantize": True,
     "qtype": "qfloat8",
@@ -43,6 +45,8 @@ def test_job_yaml_paths_and_adapter():
     assert p["datasets"][0]["control_path"] == "/workspace/datasets/v1/train/control"
     assert p["model"]["assistant_lora_path"] == "ostris/adapter"
     assert p["model"]["arch"] == "qwen_image_2"
+    assert p["model"]["extras_name_or_path"] == "Qwen/Qwen-Image-2.1-Turbo"
+    assert p["model"]["model_kwargs"] == {"turbo": True}
     assert p["sample"]["samples"] == [
         {"prompt": "Fill in", "ctrl_img": "/workspace/datasets/v1/holdout/control/s1.png"}
     ]
