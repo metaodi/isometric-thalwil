@@ -341,6 +341,14 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
       Input convention: render with 2 px red frame + infill prompt (London/NYC), made
       with `model_input.render_to_input` (background + water tint) like the teacher input.
       Include some half-render/half-drawing inputs so the LoRA can extend finished areas.
+      Prepared 2026-12-03 (not run yet): `pipeline/student_config.py --dataset train_v1`
+      writes the ai-toolkit job (config `student`: base `Qwen/Qwen-Image-2.1-Turbo`, arch
+      `qwen_image_2`, `assistant_lora_path` = `ostris/qwen_image_2_turbo_training_adapter`,
+      qfloat8, 4 held-out samples at every save; `--steps 20 --name smoke` for a test).
+      Runbook `docs/runpod.md`, pod scripts `runpod/setup.sh` (installs ai-toolkit, stops
+      if it lacks the arch / adapter key) and `runpod/train.sh`. No ai-toolkit example
+      for Qwen-Image-2.1 exists; arch and adapter follow Tiny London's model card, the
+      key name follows ai-toolkit's Flux-schnell example.
 - [ ] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour
       distance. Don't just take the last one.
 - [ ] **Joint sampler** (`pipeline/draw.py`, the main build item, no public code):

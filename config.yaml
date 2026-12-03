@@ -358,3 +358,31 @@ dataset:
   half_share: 0.2
   half_split: [0.3, 0.7]
   seed: 0
+
+# Phase 3 student LoRA (pipeline/student_config.py writes the ai-toolkit job YAML;
+# docs/runpod.md is the runbook). Base and adapter as Tiny London (Qwen-Image-2.1-Turbo,
+# ai-toolkit arch qwen_image_2, Turbo training adapter on while training only).
+student:
+  base_model: Qwen/Qwen-Image-2.1-Turbo
+  arch: qwen_image_2
+  training_adapter: ostris/qwen_image_2_turbo_training_adapter
+  process_type: diffusion_trainer   # older ai-toolkit archs use sd_trainer
+  quantize: true                    # 8 bit; plenty of room on an 80 GB H100
+  qtype: qfloat8
+  qtype_te: qfloat8
+  rank: 32
+  alpha: 32
+  lr: 1.0e-4
+  steps: 3000
+  batch_size: 1
+  save_every: 500                   # checkpoints for the choice on the held-out frames
+  max_saves: 8                      # keep all of them
+  resolution: [1024]
+  caption_dropout: 0.0              # one fixed caption; it is the trigger
+  sample_every: 500
+  sample_frames: 4                  # held-out controls sampled at every save
+  sample_steps: 8                   # Turbo: 8 steps, no CFG
+  guidance: 1.0
+  seed: 42
+  # On the pod
+  remote_root: /workspace
