@@ -178,3 +178,13 @@ def test_shared_budget_reserves_then_settles():
     assert b.spent == pytest.approx(0.115)
     b.settle(None, 0.065)  # unknown cost: the estimate stays charged
     assert b.spent == pytest.approx(0.115)
+
+
+def test_sample_per_type_caps_and_is_seeded():
+    from teacher_sheet import sample_per_type
+
+    rows = [{"type": t, "frame": f"{t}{i}"} for t in ("a", "b") for i in range(5)]
+    rows += [{"type": "c", "frame": "c0"}]
+    s = sample_per_type(rows, 2, seed=1)
+    assert [r["type"] for r in s] == ["a", "a", "b", "b", "c"]
+    assert s == sample_per_type(list(reversed(rows)), 2, seed=1)
