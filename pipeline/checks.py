@@ -25,8 +25,10 @@ same in a lake frame and in a dense quarter. Thresholds: config.yaml `checks`
   worst 96 px cell (`max_water_invented`; scattered blue roofs stay low, a painted
   pond does not), and water-class pixels that lost their water colour
   (`max_water_lost`; class mask only, so a grey-brown river must be drawn as water).
-* trees: share of vegetation pixels drawn green (`min_vegetation_green`, relative to
-  the render) and extra green on roads/buildings/roofs (`max_green_elsewhere`).
+* trees: share of vegetation pixels that are green in the render (not at water) and
+  drawn green (`min_vegetation_green`); extra green on buildings/roofs away from trees
+  (`green_elsewhere`) is reported, judged only if `max_green_elsewhere` is set (off:
+  mint and grey-green roofs are drawn mint; building colour is the hue check's job).
 * photo-copy: correlation of fine detail (high-pass) between render and drawing; a
   filtered photo keeps the render's texture, a redrawing does not (`max_detail_corr`).
 * colour: per building part (wall / roof of one building), the drawing keeps the hue
@@ -69,7 +71,7 @@ DEFAULTS = {
     "max_water_invented": 0.003,
     "max_water_lost": 0.3,
     "min_vegetation_green": 0.7,
-    "max_green_elsewhere": 0.1,
+    "max_green_elsewhere": None,
     "max_detail_corr": 0.5,
     "max_building_hue_deg": 40,
     "max_buildings_hue_off": 0.15,
@@ -325,14 +327,13 @@ def check_drawing(rd: RenderData, out: np.ndarray, th: dict) -> tuple[dict, np.n
     wcore = ndimage.binary_erosion(water_cls, iterations=4) & inner
     water_lost = float((~o_water[wcore]).mean()) if wcore.sum() >= 500 else None
 
-    veg = inner & (rd.ids == VEG)
+    # only vegetation that looks green in the render: the class also marks lake-bed weed
+    # and mesh specks on open water, which are rightly drawn as water
+    veg = inner & (rd.ids == VEG) & rd.green_c & ~near(water_cls, 6)
     o_green = green(o_hsv)
-    veg_green = (
-        float(o_green[veg].mean() / max(rd.green_c[veg].mean(), o_green[veg].mean(), 1e-9))
-        if veg.sum() >= 500
-        else None
-    )
-    other = inner & np.isin(rd.ids, (ROAD, BUILDING, ROOF))
+    veg_green = float(o_green[veg].mean()) if veg.sum() >= 500 else None
+    # roads are left out: forest paths lie under the canopy; so are roofs next to trees
+    other = inner & np.isin(rd.ids, (BUILDING, ROOF)) & ~near(rd.ids == VEG, 6)
     green_else = (
         float(max(o_green[other].mean() - rd.green_c[other].mean(), 0.0))
         if other.sum() >= 5000
@@ -397,7 +398,11 @@ def failed_checks(r: dict, th: dict) -> list[str]:
         f.append("water")
     if (
         r["vegetation_green"] is not None and r["vegetation_green"] < th["min_vegetation_green"]
-    ) or (r["green_elsewhere"] is not None and r["green_elsewhere"] > th["max_green_elsewhere"]):
+    ) or (
+        th["max_green_elsewhere"] is not None
+        and r["green_elsewhere"] is not None
+        and r["green_elsewhere"] > th["max_green_elsewhere"]
+    ):
         f.append("trees")
     if r["detail_corr"] > th["max_detail_corr"]:
         f.append("photo-copy")

@@ -329,10 +329,10 @@ checks:
   building_min_recall: 0.25       # outline recall below this = building missing
   max_missing_building_share: 0.02  # self-test: good 0, deleted block 0.03-0.13
   max_invented_cell: 0.45         # worst 64 px cell, drawn-edge share minus render; good <= 0.40, added block >= 0.48
-  max_water_invented: 0.5         # worst 96 px cell; good <= 0.26 (blue glass), pond >= 0.8
+  max_water_invented: 0.6         # worst 96 px cell; good <= 0.26 (blue glass; teal roofs up to 0.56 in Höngg), pond >= 0.8
   max_water_lost: 0.3
-  min_vegetation_green: 0.7       # relative to the render
-  max_green_elsewhere: 0.1
+  min_vegetation_green: 0.7       # of the vegetation that is green in the render
+  max_green_elsewhere: null       # reported only (mint roofs); hue check judges buildings
   max_detail_corr: 0.3            # good (GPT 2.6) <= 0.20, filtered photo 0.35-0.97
   max_building_hue_deg: 40
   max_buildings_hue_off: 0.25     # good <= 0.17, orange buildings >= 0.5

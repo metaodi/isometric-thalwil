@@ -18,6 +18,9 @@
 * Spending cap (stylize.Budget): before each call its estimate is reserved; the real
   cost (from the token usage and config prices) is charged when it returns. Every call
   goes to out/runs.jsonl.
+* --recheck: judge the attempts already drawn again with the current thresholds (no
+  calls; the first passing attempt becomes the accepted one). Use it after changing
+  the checks, before resuming.
 * At the end: out/selections/<name>_teacher.json (one row per frame) and a summary.
 """
 
@@ -66,6 +69,25 @@ def frame_state(status: dict | None, retries: int) -> str:
     return "todo"
 
 
+def recheck_status(d: Path, st: dict, th: dict) -> dict:
+    """Judge every drawn attempt again; the first that passes becomes the accepted one."""
+    tdir = d / "teacher"
+    rd = RenderData(d, th)
+    size = rd.rgb.shape[1::-1]
+    st.pop("accepted", None)
+    for att in st.get("attempts", []):
+        if "file" not in att:
+            continue
+        res, aligned = check_drawing(rd, load_drawing(tdir / att["file"], size), th)
+        att.update(fails=res["fails"], metrics=res)
+        if res["accepted"] and not st.get("accepted"):
+            (tdir / "aligned").mkdir(exist_ok=True)
+            Image.fromarray(np.asarray(aligned)).save(tdir / "aligned" / att["file"])
+            st["accepted"] = att["file"]
+    write_json(tdir / "status.json", st)
+    return st
+
+
 class SharedBudget(Budget):
     """Budget for several threads: reserve the estimate before a call, settle after."""
 
@@ -100,6 +122,7 @@ def main():
     ap.add_argument("--only-split", choices=["train", "holdout"])
     ap.add_argument("--limit", type=int, help="only the first N frames still to do")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--recheck", action="store_true", help="re-judge drawn attempts first")
     args = ap.parse_args()
     cfg = load_config()
     sc, th = cfg["stylize"], thresholds(cfg)
@@ -115,6 +138,11 @@ def main():
         d = frame_dir(out_root, fr, args.projection)
         st_path = d / "teacher" / "status.json"
         st = json.loads(st_path.read_text()) if st_path.exists() else None
+        if st and args.recheck:
+            before = st.get("accepted")
+            st = recheck_status(d, st, th)
+            if st.get("accepted") != before:
+                print(f"  recheck {frame_label(d)}: {before} -> {st.get('accepted')}")
         state = frame_state(st, args.retries)
         if state == "todo":
             todo.append((fr, d, st))
