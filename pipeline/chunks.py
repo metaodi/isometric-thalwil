@@ -33,6 +33,14 @@ from shapely.prepared import prep
 sys.path.insert(0, str(Path(__file__).parent))
 from common import Tile, load_area, load_config, write_json  # noqa: E402
 
+# written instead of a scene when a chunk has no mesh faces; frames.py and stats.py skip it
+EMPTY_MARKER = "empty.json"
+
+
+def built_chunks(root: Path, chunks: list[dict]) -> list[dict]:
+    """Chunks of an area that have a scene, i.e. without the ones marked empty."""
+    return [c for c in chunks if not (root / "chunks" / c["name"] / EMPTY_MARKER).exists()]
+
 
 def chunk_grid(area, size: float) -> list[dict]:
     """Grid cells (aligned to multiples of `size`) that touch the area polygon."""
@@ -63,6 +71,28 @@ def grid_origin(chunks: list[dict], size: float) -> tuple[float, float]:
     x1 = max(c["core"][2] for c in chunks)
     y1 = max(c["core"][3] for c in chunks)
     return (round((x0 + x1) / 2 / size) * size, round((y0 + y1) / 2 / size) * size)
+
+
+# Written while building a mesh chunk, never read when rendering: the per-tile texture
+# copies (merged into atlas.jpg), Blender's backup of the scene and the orthophoto drape
+# (only the LOD2 path uses it). Together ~60 % of a chunk.
+PRUNABLE = ("mesh_tex", "scene.blend1", "ortho.png")
+
+
+def prune_chunk(work: Path) -> int:
+    """Delete the PRUNABLE intermediates of a built chunk; returns the bytes freed."""
+    freed = 0
+    for name in PRUNABLE:
+        p = work / name
+        if p.is_dir():
+            for f in p.iterdir():
+                freed += f.stat().st_size
+                f.unlink()
+            p.rmdir()
+        elif p.exists():
+            freed += p.stat().st_size
+            p.unlink()
+    return freed
 
 
 def subset_buildings(verts, tris, cls, bid, meta, keep_ids: np.ndarray):
@@ -101,9 +131,12 @@ def main() -> None:
     ap.add_argument("--list", action="store_true", help="grid + registry only, build nothing")
     ap.add_argument("--only", nargs="*", help="build only these chunks")
     ap.add_argument("--skip-prepare", action="store_true")
+    ap.add_argument(
+        "--prune", action="store_true", help="delete intermediates not needed for rendering"
+    )
     args = ap.parse_args()
 
-    from build_mesh_scene import build
+    from build_mesh_scene import EmptyChunk, build
     from build_scene import log, parse_citygml
 
     cfg = load_config(args.config)
@@ -204,8 +237,17 @@ def main() -> None:
             owned=np.array([owner[i] == c["name"] for i in touch], bool),
             height_offset_m=pinned,
         )
-        info = build(cfg, tile, work, args.skip_prepare, chunk)
+        (work / EMPTY_MARKER).unlink(missing_ok=True)
+        try:
+            info = build(cfg, tile, work, args.skip_prepare, chunk)
+        except EmptyChunk as e:
+            write_json(work / EMPTY_MARKER, {"reason": str(e)})
+            log(f"chunk {c['name']} skipped: {e} (outside the mesh coverage)")
+            continue
         write_json(work / "buildings.json", [registry[i] for i in touch])
+        if args.prune:
+            freed = prune_chunk(work)
+            log(f"pruned {freed / 1e6:.0f} MB of intermediates")
         log(
             f"chunk {c['name']} done in {time.time() - t0:.0f} s, "
             f"height offset estimate {info['height_offset_estimate_m']:.2f} m"

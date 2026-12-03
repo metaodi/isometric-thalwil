@@ -33,6 +33,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
+from chunks import built_chunks  # noqa: E402
 from common import load_area, load_config, write_json  # noqa: E402
 from lattice import (  # noqa: E402
     View,
@@ -62,6 +63,7 @@ def plan_lattice(cfg: dict, area_name: str, azimuth: float) -> dict:
     view = View(azimuth, el, rc["metres_per_pixel"], lc["origin_lv95"])
     root = cfg["paths"]["work"] / "areas" / area_name
     chunks = json.loads((root / "chunks.json").read_text())
+    chunks["chunks"] = built_chunks(root, chunks["chunks"])
     margin = lc["building_margin_m"]
     zlo, zhi = [], []
     for c in chunks["chunks"]:

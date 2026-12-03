@@ -193,28 +193,130 @@ the pilot are rendered and stitched (`out/wollishofen/viewer.html`).
 Goal: ~350–400 checked render→drawing pairs plus ~20 held-out frames.
 Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
 
-- [ ] **Teacher choice on a few frames** (≤ 10 frames × candidates): GPT Image 2.6/2.5,
+- [x] **Teacher choice on a few frames** (≤ 10 frames × candidates): GPT Image 2.6/2.5,
       Nano Banana 2.1, Gemini 3 Pro Image. Expected winner: GPT Image 2.6 (Basel, Toronto
       and our own test).
+      Done 2026-12-02: 8 frames (`selections/teacher_choice`) × 4 models, 1 sample each,
+      32 calls, ≈ $3.12 (estimates; prices still null). Contact sheets
+      `selections/teacher_choice_{sheet,detail}.jpg` (`pipeline/teacher_sheet.py`).
+      **Winner: GPT Image 2.6 (sunburst)**, the only one that draws real pixel art in every
+      place type (outlines, flat 2–3 tones, trees as crowns); keeps the background and the
+      open lake plain. Weak points: shift 1–2 px on every frame (others ≤ 0.3 px except
+      2.5), zoom 2.9 % on a frame that is half background (306° r-003_c+012) and 0.4 %
+      on two more; adds some tree crowns on meadows. GPT Image 2.5: dithered, turns the
+      lake into a blue pattern with invented dots, zoom 5.6 % on the lake. Nano Banana
+      2.1: mostly a filtered photo (flat share = render's, 0.09) and adds a train; the
+      blue strip on 126° r-001_c-013 is the real Sihl (grey-brown in the mesh, water in
+      the class mask), which GPT 2.6 drew as meadow (see the water check below). Gemini 3 Pro Image: posterised, few details; on the
+      forest frame it shrank the image into a frame (zoom 7.3 %). All Gemini outputs
+      sit within 0.2 px. Both Gemini models and GPT 2.5 copy the mesh tile seams on the
+      open lake as hard colour patches (input problem for the lake handling, Phase 3).
+      The first checks rejected everything (the render itself failed recall and flat
+      share); GPT 2.6's 1–2 px shift is systematic, so the checks now undo it (below).
 - [x] **Prompt rewrite: how to draw, never what.** Fidelity first (add/remove nothing, same
       pixel), flat colours with thin dark outlines, 2–3 tones per area, every area keeps its
       hue, no text. One allowed change: summer foliage on leaf-off trees. Remove all nouns
       (lake, SBB train, …) from `config.yaml`.
 - [x] **Per-frame truth sentence** from the class mask, e.g. "WATER IN THIS VIEW: none."
-- [ ] **Frame selection** balanced over place types: old village core, low-rise residential,
+- [x] **Water tint in the model input** (2026-12-02, `pipeline/model_input.py`,
+      `stylize.water_tint`): water areas of the class mask that don't look like water in
+      the render are mixed 70 % towards one water colour before upload. The Sihl is
+      grey-brown in the mesh and GPT 2.6 drew it as meadow (water lost 1.0 on all 3
+      river frames); with the tint 0.00–0.02, the river is drawn as water (4 calls,
+      $0.24; `selections/water_tint_compare.jpg`). Tinting the lake too made it one flat
+      blue without the lighter shallow-water band (user preferred the lake before), so
+      each connected water area that is already ≥ 50 % water-coloured (the lake) stays
+      as rendered (`keep_if_water_share`). Checked: lake inputs are byte-identical to the
+      first run, river inputs to the tint test. The lake keeps its mesh tile-seam
+      patches; handle them with the lake (Phase 3). The student must get the same input
+      (`render_to_input`), see Phase 3.
+- [x] **Frame selection** balanced over place types: old village core, low-rise residential,
       large modern blocks, rail/station, lake shore and lake, forest/parks, hillside
       vineyards/fields. Frames from all main directions.
-- [ ] **Automatic checks** (`pipeline/checks.py`, first version: position/zoom work;
-      structure, water, photo-copy and colour thresholds still uncalibrated – the render
-      itself fails them) against our own render data:
+      Tool done 2026-12-02: `pipeline/select_frames.py` gives every rendered frame a place
+      type from its class and building-ID masks (open_lake, shore, forest_park,
+      large_blocks, residential, open_ground, mixed; < 50 % visible = none) and picks
+      round robin over types, least-used direction first, no overlapping windows in one
+      direction; rail / old core by hand (`--include AZ:ID`). Wollishofen, 8 directions:
+      577 frames → residential 159, forest_park 102, shore 45, open_lake 28, mixed 10,
+      large_blocks 3, too empty 230. Teacher-choice set (`selections/teacher_choice`):
+      8 frames, one per direction (residential ×2, one with the rail line; large blocks
+      ×2; shore; forest; open lake; park).
+      Training set (2026-12-02): Wollishofen alone gives only 86 frames that don't
+      overlap within a direction (347 with content), and lacks old town, track field,
+      large modern blocks and vineyards. Three more areas are rendered for it (config
+      `areas`): `innenstadt` (quarters 11–14, 42, 51: old town, Limmat, lake front, main
+      station and track field), `oerlikon` (115) and `hoengg` (101: hillside, vineyards,
+      Limmat). `select_frames.py --areas …` selects over all areas; selections live in
+      `out/selections/` and every frame carries its area. `--holdout K` picks the
+      held-out frames first (no overlap with each other or with any training frame);
+      training frames may share up to `--max-overlap` (0.25 = lattice neighbours).
+      Rendered 2026-12-03: 2322 frames (Wollishofen 577, Innenstadt 523, Oerlikon 417,
+      Höngg 805), ~20 s per frame; chunks outside the mesh coverage (2 in Höngg) are
+      marked `empty.json` and skipped. Types retuned for the city: `dense` (built
+      ≥ 45 %: old town, perimeter blocks), shore only from 15 % water (a river through
+      town counts as its land type), large_blocks from 2500 px median building size.
+      All frames: dense 301, residential 486, large_blocks 20, shore 191, open_lake 43,
+      forest_park 359, mixed 27, too empty 895. **`selections/train_v1`**: 400 train
+      (100 per area, 50 per direction; residential 83, dense 83, shore 82, forest_park
+      82, open_lake 33, mixed 22, large_blocks 15) + 20 held out.
+- [x] **Automatic checks** (`pipeline/checks.py`) against our own render data:
       position (≤ 1 px shift, ≤ 0.2 % zoom), structure (≥ ~87 % of depth edges drawn),
       water (class mask), colour per building (building-ID mask + render colour),
       trees (green where vegetation, no green elsewhere), photo-copy (flat-pixel share),
       text (OCR; `tesseract` needs approval to install). Up to 3 tries, then drop.
-- [ ] **Self-test of the checks:** damage good drawings on purpose (shift, zoom, delete/invent
+      Rewritten 2026-12-02: every measure is relative to the frame's own render, so the
+      render passes its own checks. Global shift ≤ 4 px is measured (phase correlation
+      of colour edges, soft mask) and undone, the aligned drawing goes to
+      `teacher/aligned/`; residual ≤ 1 px. New measures: missing buildings (outline
+      recall per building), invented outlines (worst 64 px cell, drawn-edge share minus
+      the render's), water invented (worst 96 px cell, so scattered blue glass does not
+      count) and water lost (class mask only: rivers are grey-brown in the mesh but must
+      be drawn as water), trees relative to the render, photo-copy = correlation of fine
+      texture with the render (replaces the flat share, which depended on content),
+      colour per wall/roof part incl. grey parts turned colourful. Frames without
+      structure (open lake, < 2 % edge pixels) skip position/zoom/structure.
+      Not done: text (OCR needs `tesseract`, ask first; no text seen in the 32
+      drawings, so only if it shows up). Retry loop: `pipeline/teacher_run.py` (draw,
+      check, up to 3 attempts per frame, parallel workers, back-off on 429/5xx,
+      resumable via `<frame>/teacher/status.json`, shared spending cap; tested offline
+      with a fake API). Result on the 32 teacher-choice drawings: GPT 2.6 passes 5/8 –
+      rejected for zoom 1.0 % (306°) and on all three frames with the Sihl (drawn as
+      meadow or grey: water lost 1.0); Nano Banana fails photo-copy on 6/8 (0.36–0.55).
+- [x] **Self-test of the checks:** damage good drawings on purpose (shift, zoom, delete/invent
       a block, grey water, orange roofs) and confirm the right check fires; tune thresholds
       in both directions.
-- [ ] **Spending cap** in `stylize.py` (hard dollar limit per run), every call in `runs.jsonl`.
+      Done 2026-12-02: `pipeline/checks_selftest.py` on the 8 GPT 2.6 drawings (shift
+      undone), 11 cases. Caught: shift 6 px 7/8, zoom 1 % 7/8, delete block 6/6, invent
+      block 3/3, paint pond 7/7, grey water 2/2, orange buildings 6/6, brown trees 7/7,
+      photo-copy 7/8; a 3 px shift passes after correction. The misses are the open-lake
+      frame (nothing to register, no land). Thresholds set between the ok and damaged
+      values (in `config.yaml` with the observed ranges); tight margin only for invented
+      (ok ≤ 0.40, damaged ≥ 0.48) – recheck on the training set.
+- [x] **Spending cap** in `stylize.py` (hard dollar limit per run), every call in `runs.jsonl`.
+      Done 2026-12-02: `--max-usd` (default `stylize.budget.max_usd_per_run` = $5); each
+      call is charged its real cost, or `est_usd_per_call` while prices are null (failed
+      calls too); a call only starts if its estimate still fits. The plan (calls,
+      estimate) is printed first, also with `--dry-run`. `runs.jsonl` gains
+      `charged_usd`, `run_spent_usd` and the frame's `render_sha256`. `stylize.py --area
+      A --selection S` draws lattice frames (teacher prompt, output
+      `<frame>/teacher/<model>_<i>.png`); `--providers openai=MODEL …` compares several
+      models per provider; `checks.py --area A --selection S` checks them.
+- [x] **Teacher run `train_v1`** (`teacher_run.py --selection train_v1 --workers 4
+      --retries 3`, GPT Image 2.6, cap $45). 2026-12-03: 718 calls, $44.73, ~$0.062 each.
+      Stopped after 24 calls at 7 accepted and fixed false alarms: trees (lake-bed weed
+      and mesh specks in the vegetation class; mint roofs counted as "green elsewhere"),
+      water invented (teal roofs 0.56 → threshold 0.6), and zoom: forest and lake
+      quadrants share no edges with the photo texture, so their phase correlation gives
+      random shifts (peak ≤ 0.015) and zooms of 3–20 %. Zoom now uses only quadrants
+      with peak ≥ 0.017 and within 12 px of the frame shift. `teacher_run.py --recheck`
+      re-judges paid attempts for free. Result: 320 of 385 drawn frames accepted
+      (residential 70/81, dense 61/80, large blocks 14/15, shore 70/80, forest/park
+      61/80, open lake 26/33, mixed 18/22); remaining rejects mostly invented outlines,
+      zoom, colour, position. Rest drawn with a $5 cap (53 calls, $3.30): **349/420
+      accepted** (334/400 train, 15/20 held-out; 771 calls, $48.03 total). By type:
+      residential 74/86, dense 67/86, large blocks 16/18, shore 77/85, forest/park
+      67/85, open lake 28/36, mixed 20/24.
 - [ ] Replaces `score.py` with the check metrics.
 
 **Review gate 2:** contact sheets of accepted and rejected pairs. Is the style right?
@@ -228,7 +330,8 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 
 - [ ] **Training setup:** ai-toolkit, Qwen-Image-2.1-Turbo (int8) + Turbo training adapter,
       LoRA rank 32, lr 1e-4, batch 1, 1024 px, ~3,000 steps, checkpoint every 500.
-      Input convention: render with 2 px red frame + infill prompt (London/NYC).
+      Input convention: render with 2 px red frame + infill prompt (London/NYC), made
+      with `model_input.render_to_input` (background + water tint) like the teacher input.
       Include some half-render/half-drawing inputs so the LoRA can extend finished areas.
 - [ ] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour
       distance. Don't just take the last one.
@@ -271,7 +374,7 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 
 - 4 or 8 directions? (Gate 1)
 - Final pixel density: 0.345 m/px (≈ 29 px per 10 m house) or coarser for a chunkier look?
-- Teacher: GPT Image 2.6 confirmed? (Gate 2)
+- Teacher: GPT Image 2.6 chosen 2026-12-02 on 8 frames; confirm at gate 2 on the full set.
 - Qwen Research License (student weights) is non-commercial only; fine for a fan project,
   relevant if the map is ever used commercially.
 - Licence of the final map (depends on sources: swisstopo OGD is fine; Mapillary CC BY-SA
@@ -304,4 +407,13 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-01 | Dimetric elevation 30° instead of 26.565° (supersedes the line above) | lines at 45° to the view climb sin(el) px/px: 26.565° gave 2.24:1, 30° gives exact 2:1 (checked against Blender); same as Basel/Toronto. Style re-confirmed on `zh_wollishofen` at 30° (3 GPT Image 2.6 calls, `pixel_chunky_bright`): same look; shift 1.4–2.4 px (26.565°: 2.0), zoom ≤ 0.005 % (0.12 %), depth-edge recall 0.59–0.62 (0.63), flat share 0.22–0.24 (0.16), hue 5–7° (4°) |
 | 2026-12-02 | Main azimuth 36° for Zürich (other directions 36 + k·90°, 81 + k·90°) | 45° to the street grid, lake side; auto flipped on larger tiles |
 | 2026-12-02 | Start with Stadt Zürich (textured 3D mesh, CC0) instead of Thalwil | the mesh input matches Basel/London/Toronto; Thalwil has none |
+| 2026-12-02 | Teacher: GPT Image 2.6 (sunburst), after 8 lattice frames × 4 models | only real pixel art in all place types; Gemini models filter/posterise the photo; GPT 2.5 dithers and patterns the lake. Its 1–2 px shift is to be corrected, not rejected |
+| 2026-12-02 | Checks relative to the frame's own render; teacher shift ≤ 4 px is undone, not rejected; water truth = class mask | absolute thresholds failed the render itself; GPT 2.6 shifts 1–2 px every time; the Sihl looks grey-brown in the mesh |
+| 2026-12-02 | Water tint (70 % towards one water colour) on water areas that don't look like water, in every model input; the lake stays as rendered | rivers look grey-brown in the mesh and were drawn as meadow; a tinted lake lost its shallows (user preferred the untinted lake) |
+| 2026-12-03 | Zoom only from quadrants with a clear correlation peak; `--recheck` re-judges paid attempts | forest/lake texture gave random quadrant shifts: 276 → 320 accepted without new calls; self-test unchanged except 2 half-background frames |
+| 2026-12-03 | Trees judged only where the render is green; green on roofs reported only | lake-bed weed and mint roofs failed good drawings |
+| 2026-12-03 | Place type `dense` (built ≥ 45 %), shore from 15 % water, large blocks from 2500 px | with 5 % water the whole Innenstadt counted as shore; 4000 px matched < 1 % of frames |
+| 2026-12-02 | Training frames from 4 areas (Wollishofen + Innenstadt, Oerlikon, Höngg), 8 directions; held-out frames never overlap training frames | Wollishofen alone has 86 non-overlapping frames and no old town, track field, large blocks or vineyards |
+| 2026-12-02 | `chunks.py --prune` for new areas | disk: 62 GB free; texture copies, Blender backups and the unused orthophoto are ~60 % of a chunk |
+| 2026-12-02 | Hard spending cap per `stylize.py` run ($5 default) with per-call estimates while prices are unknown | CLAUDE.md: no paid run beyond what was asked; a failed loop must not burn money |
 | 2026-12-01 | Adopt the teacher/student method (GPT Image 2.6 teacher → Qwen-Image-2.1-Turbo LoRA, joint latent per direction) | Basel/London/Toronto: consistent, seamless, ≈ $100 for a whole city; see docs/teacher-student.md |

@@ -27,6 +27,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
+from chunks import built_chunks  # noqa: E402
 from common import load_config, write_json  # noqa: E402
 from lattice import View  # noqa: E402
 
@@ -79,7 +80,7 @@ def plan_grid(cfg: dict, area_name: str, cell: float):
     in_land = contains_xy(land, gx, gy)
     pal = np.array([CLASSES[i][1] for i in range(len(CLASSES))], np.int64)
     plan = np.zeros((rows, cols), np.uint8)
-    for ch in json.loads((root / "chunks.json").read_text())["chunks"]:
+    for ch in built_chunks(root, json.loads((root / "chunks.json").read_text())["chunks"]):
         d = root / "chunks" / ch["name"]
         info = json.loads((d / "scene_info.json").read_text())
         ext, res = info["ext"], info["dem_res"]

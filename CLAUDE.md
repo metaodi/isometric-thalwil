@@ -22,7 +22,14 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
   - `python pipeline/stylize.py --tile TILE --tag TAG [--providers openai gemini] [--dry-run]`
   - `python pipeline/refine_building.py --tile TILE --egid EGID --photo PATH --source FILE --provider openai`
   - `python pipeline/make_compare.py` → `out/compare.html`
-  - Map area chunks: `python pipeline/chunks.py --area AREA [--list] [--only CHUNK ...]`
+  - Teacher frames: `python pipeline/select_frames.py --areas AREA ... --n N [--holdout K]
+    [--max-overlap 0.25] --name SEL` (→ `out/selections/SEL.json`), then either
+    `stylize.py --selection SEL [--providers openai gemini=MODEL …] [--max-usd X]` (model
+    comparisons) or `teacher_run.py --selection SEL [--workers 4] [--retries 3] [--max-usd X]`
+    (draw + check + retry, resumable); `checks.py --selection SEL`,
+    `teacher_sheet.py --selection SEL`, self-test `checks_selftest.py --selection SEL`
+  - Map area chunks: `python pipeline/chunks.py --area AREA [--list] [--only CHUNK ...]
+    [--prune]` (`--prune` deletes intermediates not needed for rendering, ~60 %)
   - Frames: `python pipeline/frames.py --area AREA --azimuth AZ [--list] [--only ID ...]
     [--limit N]` (~45 s per frame; run long jobs in the background)
   - Stitch: `python pipeline/stitch.py --area AREA --azimuth AZ [--no-tiles]` → mosaic,

@@ -22,6 +22,22 @@ areas:
     # edges). Median of the per-chunk estimates 47.39 / 47.42 / 47.49 m (2026-12-01);
     # the geoid itself varies only ~5 cm across the quarter.
     height_offset_m: 47.42
+  # Extra areas for the teacher training set (Phase 2): place types Wollishofen lacks.
+  innenstadt:              # old town, Limmat, lake front, main station and track field
+    quartiere: [11, 12, 13, 14, 42, 51]  # Rathaus, Hochschulen, Lindenhof, City, Langstrasse, Gewerbeschule
+    edge_band_m: 150
+    lake_strip_m: 300
+    height_offset_m: 47.84  # median of 3 chunk estimates 47.81-47.87 (2026-12-02)
+  oerlikon:                # large modern blocks, station
+    quartiere: [115]
+    edge_band_m: 150
+    lake_strip_m: 300
+    height_offset_m: 47.42  # 47.36-47.42
+  hoengg:                  # hillside, vineyards, Limmat
+    quartiere: [101]
+    edge_band_m: 150
+    lake_strip_m: 300
+    height_offset_m: 47.53  # 47.42-47.54
   stadt_zuerich:
     quartiere: all
     edge_band_m: 150
@@ -212,6 +228,15 @@ stylize:
   # Teacher input: shrink the render to this factor and re-enlarge with hard pixels
   # before upload (best alignment in the style tests).
   teacher_input_scale: 0.5
+  # Water areas that don't look like water are mixed towards one water colour before
+  # upload (teacher and student, pipeline/model_input.py): rivers are grey-brown in
+  # the mesh texture and were drawn as meadow. Areas already >= keep_if_water_share
+  # water-coloured (the lake) stay as rendered: tinting the lake lost its shallows.
+  water_tint:
+    enabled: true
+    colour: [45, 120, 150]
+    strength: 0.7
+    keep_if_water_share: 0.5
   styles:
     illustration: >-
       Drawing style: flat colour areas with thin, crisp dark outlines, two to three tones
@@ -264,8 +289,8 @@ stylize:
   # Model IDs are NOT hardcoded: stylize.py lists the provider's models at run
   # time and uses the first preferred ID that exists (override with `model`).
   # Preference lists as of 2026-11 (OpenAI model docs / Gemini image-generation docs).
-  # Prices are left null on purpose – fill them from the providers' pricing pages;
-  # token usage is always logged so cost can be computed afterwards.
+  # Prices from the providers' pricing pages (null = unknown, the cap then uses
+  # est_usd_per_call); token usage is always logged so cost can be recomputed.
   models:
     openai:
       enabled: true
@@ -273,21 +298,43 @@ stylize:
       prefer: [gpt-image-2.6-sunburst, gpt-image-2.5-sunburst, gpt-image-2.5-flare, gpt-image-2]
       size: 1024x1024
       quality: high
-      price_per_1m_tokens: {input_text: null, input_image: null, output_image: null}
+      # developers.openai.com/api/docs/pricing, 2026-12-02, Standard tier (same for
+      # gpt-image-2.6/2.5 sunburst and flare, gpt-image-2)
+      price_per_1m_tokens: {input_text: 5.0, input_image: 8.0, output_image: 30.0}
+      # Per-call estimate: the cap checks it before each call (real cost is charged
+      # afterwards). Measured 0.061-0.062 per 1024 px call.
+      est_usd_per_call: {default: 0.065}
     gemini:
       enabled: true
       model: null
       prefer: [gemini-nano-banana-2.1, gemini-3-pro-image, gemini-3.1-flash-image, gemini-2.5-flash-image]
       aspect_ratio: "1:1"
       price_per_1m_tokens: {input: null, output_image: null}
+      est_usd_per_call: {default: 0.10, gemini-3-pro-image: 0.15}
+  # Hard dollar limit per stylize.py run (override with --max-usd).
+  budget:
+    max_usd_per_run: 5.0
 
-# Automatic checks for teacher drawings (pipeline/checks.py). Starting values from
-# Basel; to be tuned with a self-test (ROADMAP Phase 2).
+# Automatic checks for teacher drawings (pipeline/checks.py); all measures relative to
+# the frame's own render. Calibrated with pipeline/checks_selftest.py (ROADMAP Phase 2).
 checks:
-  max_shift_px: 1.0
-  max_zoom_pct: 0.2
-  min_depth_edge_recall: 0.87
-  max_water_outside: 0.005
-  min_flat_share: 0.45
+  max_correctable_shift_px: 4.0   # larger global shifts are rejected, smaller undone
+  max_shift_px: 1.0               # residual after undoing the shift
+  max_zoom_pct: 0.4               # self-test: good <= 0.51 (one real), 1 % zoom -> 0.41-3.0
+  zoom_min_peak: 0.017            # quadrant counts for zoom only with this correlation peak
+  zoom_max_quadrant_dev_px: 12    # ... and within this of the frame shift (forest/lake texture)
+  depth_jump_m: 2.0               # silhouette = depth jump to a neighbour pixel
+  edge_min: 40.0                  # colour-edge strength (Sobel, 0..1020) of a drawn edge
+  min_edge_share: 0.02            # render needs this share of edge pixels to measure shift/zoom (not on open lake)
+  min_recall_ratio: 0.7           # silhouette recall of the drawing / of the render
+  building_min_px: 300
+  building_min_recall: 0.25       # outline recall below this = building missing
+  max_missing_building_share: 0.02  # self-test: good 0, deleted block 0.03-0.13
+  max_invented_cell: 0.45         # worst 64 px cell, drawn-edge share minus render; good <= 0.40, added block >= 0.48
+  max_water_invented: 0.6         # worst 96 px cell; good <= 0.26 (blue glass; teal roofs up to 0.56 in Höngg), pond >= 0.8
+  max_water_lost: 0.3
+  min_vegetation_green: 0.7       # of the vegetation that is green in the render
+  max_green_elsewhere: null       # reported only (mint roofs); hue check judges buildings
+  max_detail_corr: 0.3            # good (GPT 2.6) <= 0.20, filtered photo 0.35-0.97
   max_building_hue_deg: 40
-  max_buildings_hue_off: 0.15
+  max_buildings_hue_off: 0.25     # good <= 0.17, orange buildings >= 0.5
