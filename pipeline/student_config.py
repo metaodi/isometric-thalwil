@@ -47,7 +47,7 @@ def job_yaml(st: dict, name: str, ds_root: str, prompt: str, samples: list[str])
         "arch": st["arch"],
         "quantize": bool(st["quantize"]),
         "qtype": st["qtype"],
-        "quantize_te": bool(st["quantize"]),
+        "quantize_te": bool(st.get("quantize_te", st["quantize"])),
         "qtype_te": st["qtype_te"],
         "low_vram": False,
     }

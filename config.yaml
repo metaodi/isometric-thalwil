@@ -367,7 +367,8 @@ student:
   arch: qwen_image_2
   training_adapter: ostris/qwen_image_2_turbo_training_adapter
   process_type: diffusion_trainer   # older ai-toolkit archs use sd_trainer
-  quantize: true                    # 8 bit; plenty of room on an 80 GB H100
+  quantize: false                   # bf16 transformer (14 GB); qfloat8 failed on meta tensors (ai-toolkit qwen_image_2, 2026-12-03)
+  quantize_te: true
   qtype: qfloat8
   qtype_te: qfloat8
   rank: 32
