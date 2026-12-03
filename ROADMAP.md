@@ -345,8 +345,9 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
       writes the ai-toolkit job (config `student`: base `Qwen/Qwen-Image-2.1-Turbo`, arch
       `qwen_image_2`, `assistant_lora_path` = `ostris/qwen_image_2_turbo_training_adapter`,
       qfloat8, 4 held-out samples at every save; `--steps 20 --name smoke` for a test).
-      Runbook `docs/runpod.md`, pod scripts `runpod/setup.sh` (installs ai-toolkit, stops
-      if it lacks the arch / adapter key) and `runpod/train.sh`. No ai-toolkit example
+      Runbook `docs/runpod.md` (JupyterLab in the browser: the local network only lets
+      80/443 out, so no SSH), pod scripts `runpod/setup.sh` (installs ai-toolkit, stops
+      if it lacks the arch / adapter key), `runpod/train.sh` and `runpod/pack.sh`. No ai-toolkit example
       for Qwen-Image-2.1 exists; arch and adapter follow Tiny London's model card, the
       key name follows ai-toolkit's Flux-schnell example.
 - [ ] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour

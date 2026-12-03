@@ -5,15 +5,17 @@ Runbook for Phase 3 "Training setup" (ROADMAP). The training set comes from
 (settings in `config.yaml` → `student`). Same base model, adapter and convention as Tiny
 London (see `docs/teacher-student.md`).
 
+Everything goes through the pod's **JupyterLab in the browser** (HTTPS via RunPod's
+proxy). The local network only lets ports 80/443 out, so SSH to a pod's exposed TCP port
+doesn't work from here; the SSH variant is at the end for other networks.
+
 What it costs: an H100 80 GB is about $2–3 per hour on RunPod. Setup and model download
 take ~20–30 min, the 20-step smoke run a few minutes, 3,000 steps roughly 1.5–2 h (Tiny
 London: 8,000 steps in 3 h 50 min). Plan for ~$10–15 in total. Use prepaid credit only.
 
-## 0. Once: account and SSH key (you)
+## 0. Once: account (you)
 
 - Load prepaid credit (Billing). No auto top-up.
-- Settings → SSH Public Keys: add your public key (`~/.ssh/id_ed25519.pub`; create one
-  with `ssh-keygen -t ed25519` if needed).
 
 ## 1. Locally: build dataset, job files and upload archive
 
@@ -31,22 +33,29 @@ The archive (~1.3 GB) holds `datasets/train_v1/` (controls, targets, captions,
 
 - Pods → Deploy → GPU **H100 80GB** (PCIe or SXM), On-Demand (not Spot: a spot pod
   can be stopped mid-training).
-- Template: **RunPod PyTorch** (any recent CUDA 12/13 image). The official ai-toolkit
-  template (id `0fqzfjy6f3`, linked in the ai-toolkit README) also works; then set
-  `AITK_DIR` to its install path in steps 4–5.
+- Template: **RunPod PyTorch** (any recent CUDA 12/13 image; it includes JupyterLab on
+  port 8888). The official ai-toolkit template (id `0fqzfjy6f3`, linked in the
+  ai-toolkit README) also works; then set `AITK_DIR` to its install path in steps 4–5.
 - Container disk 50 GB, **volume 150 GB** mounted at `/workspace` (the base model,
   text encoder and adapter are downloaded there).
-- Enable SSH / "Expose TCP port 22". After the start, Connect → "SSH over exposed TCP"
-  shows `ssh root@<IP> -p <PORT> -i ~/.ssh/id_ed25519`.
+- After the start: Connect → **Connect to Jupyter Lab** (port 8888). The address looks
+  like `https://<pod-id>-8888.proxy.runpod.net`. Open it in the app's built-in browser
+  pane if Claude should run the steps below.
 
-## 3. Upload
+## 3. Upload (you)
 
-```powershell
-scp -P <PORT> data/work/upload_train_v1.tar root@<IP>:/workspace/
-ssh -p <PORT> root@<IP> "cd /workspace && tar -xf upload_train_v1.tar && rm upload_train_v1.tar"
+In JupyterLab's file browser (left), go to `/workspace` and drag
+`data/work/upload_train_v1.tar` into it. Wait until the progress bar at the bottom is
+done (1.3 GB; JupyterLab uploads large files in chunks).
+
+Then File → New → Terminal and unpack:
+
+```bash
+cd /workspace && tar -xf upload_train_v1.tar && rm upload_train_v1.tar
+ls datasets/train_v1 runpod
 ```
 
-## 4. Setup on the pod
+## 4. Setup on the pod (terminal)
 
 ```bash
 bash /workspace/runpod/setup.sh
@@ -61,7 +70,7 @@ adjust `config.yaml` → `student`.
 If the base model is gated on Hugging Face, `export HF_TOKEN=…` first (your own token,
 typed on the pod; never put it into the repo).
 
-## 5. Smoke run, then the real run
+## 5. Smoke run, then the real run (terminal)
 
 ```bash
 bash /workspace/runpod/train.sh /workspace/datasets/train_v1/smoke.yaml
@@ -69,24 +78,47 @@ tail -f /workspace/logs/smoke.log
 ```
 
 The smoke run downloads the model, caches the text embedding, trains 20 steps and
-samples the 4 held-out frames. Check its samples in `/workspace/output/smoke/samples/`
-(the red frame must be gone, the scene in place). Then:
+samples the 4 held-out frames. Open its samples in the file browser
+(`/workspace/output/smoke/samples/`): the red frame must be gone, the scene in place.
+Then:
 
 ```bash
 bash /workspace/runpod/train.sh /workspace/datasets/train_v1/zrhpx_train_v1.yaml
+tail -f /workspace/logs/zrhpx_train_v1.log
 ```
 
 `train.sh` refuses to start if controls, targets and captions don't match in number.
+The training runs in the background (`nohup`), so closing the browser tab doesn't stop
+it; `tail -f` can be left with Ctrl+C at any time.
 
 ## 6. Download and stop
 
-```powershell
-scp -P <PORT> -r root@<IP>:/workspace/output/zrhpx_train_v1 data/work/student/
-scp -P <PORT> root@<IP>:/workspace/aitk_commit.txt data/work/student/zrhpx_train_v1/
+```bash
+bash /workspace/runpod/pack.sh zrhpx_train_v1
 ```
 
-Checkpoints (every 500 steps) and samples land in `data/work/student/zrhpx_train_v1/`
-(git-ignored). Then **stop** the pod (the volume still costs a little per day) or
-**terminate** it once nothing on it is needed anymore.
+packs checkpoints, samples, job YAML, log and the ai-toolkit commit into
+`/workspace/zrhpx_train_v1_result.tar`. In the file browser, right-click it → Download,
+and unpack it locally:
+
+```powershell
+mkdir -Force data/work/student; tar -xf $HOME/Downloads/zrhpx_train_v1_result.tar -C data/work/student
+```
+
+→ `data/work/student/zrhpx_train_v1/` (git-ignored). Then **stop** the pod (the volume
+still costs a little per day) or **terminate** it once nothing on it is needed anymore.
 
 Next: checkpoint choice on the held-out frames (ROADMAP Phase 3).
+
+## Variant: SSH (only where outbound high ports are open)
+
+Add your public key under Settings → SSH Public Keys, enable "Expose TCP port 22" on
+the pod, then Connect → "SSH over exposed TCP" gives `ssh root@<IP> -p <PORT>`:
+
+```powershell
+scp -P <PORT> data/work/upload_train_v1.tar root@<IP>:/workspace/
+ssh -p <PORT> root@<IP>
+scp -P <PORT> root@<IP>:/workspace/zrhpx_train_v1_result.tar data/work/student/
+```
+
+Steps 3–6 are the same in the SSH shell.
