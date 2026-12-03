@@ -302,7 +302,7 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
       A --selection S` draws lattice frames (teacher prompt, output
       `<frame>/teacher/<model>_<i>.png`); `--providers openai=MODEL …` compares several
       models per provider; `checks.py --area A --selection S` checks them.
-- [ ] **Teacher run `train_v1`** (`teacher_run.py --selection train_v1 --workers 4
+- [x] **Teacher run `train_v1`** (`teacher_run.py --selection train_v1 --workers 4
       --retries 3`, GPT Image 2.6, cap $45). 2026-12-03: 718 calls, $44.73, ~$0.062 each.
       Stopped after 24 calls at 7 accepted and fixed false alarms: trees (lake-bed weed
       and mesh specks in the vegetation class; mint roofs counted as "green elsewhere"),
@@ -313,7 +313,10 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
       re-judges paid attempts for free. Result: 320 of 385 drawn frames accepted
       (residential 70/81, dense 61/80, large blocks 14/15, shore 70/80, forest/park
       61/80, open lake 26/33, mixed 18/22); remaining rejects mostly invented outlines,
-      zoom, colour, position. Still to draw: 20 held-out + 15 training frames (~$2–4).
+      zoom, colour, position. Rest drawn with a $5 cap (53 calls, $3.30): **349/420
+      accepted** (334/400 train, 15/20 held-out; 771 calls, $48.03 total). By type:
+      residential 74/86, dense 67/86, large blocks 16/18, shore 77/85, forest/park
+      67/85, open lake 28/36, mixed 20/24.
 - [ ] Replaces `score.py` with the check metrics.
 
 **Review gate 2:** contact sheets of accepted and rejected pairs. Is the style right?
