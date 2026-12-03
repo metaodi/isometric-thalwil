@@ -147,3 +147,11 @@ def test_config_has_every_threshold():
 def test_every_damage_expects_a_known_check():
     known = {"position", "zoom", "missing", "invented", "water", "trees", "photo-copy", "colour"}
     assert {e for _, e in DAMAGES.values() if e} <= known
+
+
+def test_zoom_ignores_unrelated_quadrants():
+    rng = np.random.default_rng(1)
+    a, b = rng.random((256, 256)), rng.random((256, 256))
+    _, _, z_raw = shift_and_zoom(a, b)
+    _, _, z = shift_and_zoom(a, b, min_peak=0.017, max_dev_px=12)
+    assert z == 0.0 and abs(z_raw) >= 0.0

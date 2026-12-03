@@ -302,6 +302,18 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
       A --selection S` draws lattice frames (teacher prompt, output
       `<frame>/teacher/<model>_<i>.png`); `--providers openai=MODEL …` compares several
       models per provider; `checks.py --area A --selection S` checks them.
+- [ ] **Teacher run `train_v1`** (`teacher_run.py --selection train_v1 --workers 4
+      --retries 3`, GPT Image 2.6, cap $45). 2026-12-03: 718 calls, $44.73, ~$0.062 each.
+      Stopped after 24 calls at 7 accepted and fixed false alarms: trees (lake-bed weed
+      and mesh specks in the vegetation class; mint roofs counted as "green elsewhere"),
+      water invented (teal roofs 0.56 → threshold 0.6), and zoom: forest and lake
+      quadrants share no edges with the photo texture, so their phase correlation gives
+      random shifts (peak ≤ 0.015) and zooms of 3–20 %. Zoom now uses only quadrants
+      with peak ≥ 0.017 and within 12 px of the frame shift. `teacher_run.py --recheck`
+      re-judges paid attempts for free. Result: 320 of 385 drawn frames accepted
+      (residential 70/81, dense 61/80, large blocks 14/15, shore 70/80, forest/park
+      61/80, open lake 26/33, mixed 18/22); remaining rejects mostly invented outlines,
+      zoom, colour, position. Still to draw: 20 held-out + 15 training frames (~$2–4).
 - [ ] Replaces `score.py` with the check metrics.
 
 **Review gate 2:** contact sheets of accepted and rejected pairs. Is the style right?
@@ -395,6 +407,8 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-02 | Teacher: GPT Image 2.6 (sunburst), after 8 lattice frames × 4 models | only real pixel art in all place types; Gemini models filter/posterise the photo; GPT 2.5 dithers and patterns the lake. Its 1–2 px shift is to be corrected, not rejected |
 | 2026-12-02 | Checks relative to the frame's own render; teacher shift ≤ 4 px is undone, not rejected; water truth = class mask | absolute thresholds failed the render itself; GPT 2.6 shifts 1–2 px every time; the Sihl looks grey-brown in the mesh |
 | 2026-12-02 | Water tint (70 % towards one water colour) on water areas that don't look like water, in every model input; the lake stays as rendered | rivers look grey-brown in the mesh and were drawn as meadow; a tinted lake lost its shallows (user preferred the untinted lake) |
+| 2026-12-03 | Zoom only from quadrants with a clear correlation peak; `--recheck` re-judges paid attempts | forest/lake texture gave random quadrant shifts: 276 → 320 accepted without new calls; self-test unchanged except 2 half-background frames |
+| 2026-12-03 | Trees judged only where the render is green; green on roofs reported only | lake-bed weed and mint roofs failed good drawings |
 | 2026-12-03 | Place type `dense` (built ≥ 45 %), shore from 15 % water, large blocks from 2500 px | with 5 % water the whole Innenstadt counted as shore; 4000 px matched < 1 % of frames |
 | 2026-12-02 | Training frames from 4 areas (Wollishofen + Innenstadt, Oerlikon, Höngg), 8 directions; held-out frames never overlap training frames | Wollishofen alone has 86 non-overlapping frames and no old town, track field, large blocks or vineyards |
 | 2026-12-02 | `chunks.py --prune` for new areas | disk: 62 GB free; texture copies, Blender backups and the unused orthophoto are ~60 % of a chunk |

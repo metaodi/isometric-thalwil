@@ -60,6 +60,8 @@ DEFAULTS = {
     "max_correctable_shift_px": 4.0,
     "max_shift_px": 1.0,
     "max_zoom_pct": 0.2,
+    "zoom_min_peak": 0.017,  # quadrant correlation peak; unrelated texture <= ~0.015
+    "zoom_max_quadrant_dev_px": 12,  # vs the frame shift; 12 px = ~4.7 % zoom
     "depth_jump_m": 2.0,
     "edge_min": 40.0,
     "min_edge_share": 0.02,
@@ -90,6 +92,13 @@ def colour_edges(rgb: np.ndarray, blur: float = 0.7) -> np.ndarray:
 
 def phase_shift(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
     """Sub-pixel shift (dy, dx) of b relative to a via phase correlation."""
+    dy, dx, _ = phase_shift_peak(a, b)
+    return dy, dx
+
+
+def phase_shift_peak(a: np.ndarray, b: np.ndarray) -> tuple[float, float, float]:
+    """(dy, dx, peak): the correlation peak height says how trustworthy the shift is
+    (~0.02-0.1 for matching structure, <= ~0.015 for unrelated texture)."""
     win = np.outer(np.hanning(a.shape[0]), np.hanning(a.shape[1]))
     fa, fb = np.fft.fft2(a * win), np.fft.fft2(b * win)
     r = fa.conj() * fb
@@ -108,11 +117,17 @@ def phase_shift(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
         dy -= h
     if dx > w / 2:
         dx -= w
-    return float(dy), float(dx)
+    return float(dy), float(dx), float(c[y, x])
 
 
-def shift_and_zoom(ref: np.ndarray, img: np.ndarray) -> tuple[float, float, float]:
-    """(dy, dx, zoom) of img against ref (edge maps); zoom from the four quadrants."""
+def shift_and_zoom(
+    ref: np.ndarray, img: np.ndarray, min_peak: float = 0.0, max_dev_px: float = np.inf
+) -> tuple[float, float, float]:
+    """(dy, dx, zoom) of img against ref (edge maps); zoom from the four quadrants.
+
+    A quadrant counts only if its correlation peak is >= min_peak and its shift is within
+    max_dev_px of the whole-frame shift: forest or lake texture has no common edges and
+    gives random quadrant shifts. Zoom 0 if no pair of quadrants is usable."""
     dy, dx = phase_shift(ref, img)
     h, w = ref.shape
     q = {}
@@ -122,9 +137,16 @@ def shift_and_zoom(ref: np.ndarray, img: np.ndarray) -> tuple[float, float, floa
         "bl": (slice(h // 2, h), slice(0, w // 2)),
         "br": (slice(h // 2, h), slice(w // 2, w)),
     }.items():
-        q[name] = phase_shift(ref[ys, xs], img[ys, xs])
-    zoom_x = ((q["tr"][1] + q["br"][1]) - (q["tl"][1] + q["bl"][1])) / 2 / (w / 2)
-    zoom_y = ((q["bl"][0] + q["br"][0]) - (q["tl"][0] + q["tr"][0])) / 2 / (h / 2)
+        qy, qx, peak = phase_shift_peak(ref[ys, xs], img[ys, xs])
+        if peak >= min_peak and np.hypot(qy - dy, qx - dx) <= max_dev_px:
+            q[name] = (qy, qx)
+
+    def pairs(axis, couples, size):
+        d = [q[b][axis] - q[a][axis] for a, b in couples if a in q and b in q]
+        return float(np.mean(d)) / (size / 2) if d else 0.0
+
+    zoom_x = pairs(1, (("tl", "tr"), ("bl", "br")), w)
+    zoom_y = pairs(0, (("tl", "bl"), ("tr", "br")), h)
     zoom = zoom_x if abs(zoom_x) > abs(zoom_y) else zoom_y
     return dy, dx, float(zoom)
 
@@ -292,7 +314,12 @@ def check_drawing(rd: RenderData, out: np.ndarray, th: dict) -> tuple[dict, np.n
     inner = rd.inner
     o_edges = colour_edges(out)
     if rd.measurable:
-        dy, dx, zoom = shift_and_zoom(rd.edges * rd.soft, o_edges * rd.soft)
+        dy, dx, zoom = shift_and_zoom(
+            rd.edges * rd.soft,
+            o_edges * rd.soft,
+            th["zoom_min_peak"],
+            th["zoom_max_quadrant_dev_px"],
+        )
     else:  # e.g. open lake: nothing to register against
         dy, dx, zoom = 0.0, 0.0, 0.0
     shift = float(np.hypot(dy, dx))

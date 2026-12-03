@@ -321,6 +321,8 @@ checks:
   max_correctable_shift_px: 4.0   # larger global shifts are rejected, smaller undone
   max_shift_px: 1.0               # residual after undoing the shift
   max_zoom_pct: 0.4               # self-test: good <= 0.51 (one real), 1 % zoom -> 0.41-3.0
+  zoom_min_peak: 0.017            # quadrant counts for zoom only with this correlation peak
+  zoom_max_quadrant_dev_px: 12    # ... and within this of the frame shift (forest/lake texture)
   depth_jump_m: 2.0               # silhouette = depth jump to a neighbour pixel
   edge_min: 40.0                  # colour-edge strength (Sobel, 0..1020) of a drawn edge
   min_edge_share: 0.02            # render needs this share of edge pixels to measure shift/zoom (not on open lake)
