@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Phase 3 – prepare a RunPod GPU pod for the student LoRA (docs/runpod.md).
 #   bash /workspace/runpod/setup.sh
-# Installs ai-toolkit under /workspace (survives pod restarts on the volume) unless
+# Installs ai-toolkit and its venv on the container disk (/root; a RunPod network
+# volume refuses chmod, which git and venv need) unless
 # AITK_DIR points to an existing install (e.g. the official ai-toolkit template), and
 # checks that this ai-toolkit knows the Qwen-Image-2 arch and the training-adapter key
 # before anything expensive runs.
 set -euo pipefail
 
 ROOT=${ROOT:-/workspace}
-AITK_DIR=${AITK_DIR:-$ROOT/ai-toolkit}
+AITK_DIR=${AITK_DIR:-/root/ai-toolkit}  # container disk: the network volume refuses chmod
 export HF_HOME=${HF_HOME:-$ROOT/hf}   # model downloads stay on the volume
 
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader

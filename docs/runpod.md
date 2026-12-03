@@ -51,7 +51,9 @@ done (1.3 GB; JupyterLab uploads large files in chunks).
 Then File → New → Terminal and unpack:
 
 ```bash
-cd /workspace && tar -xf upload_train_v1.tar && rm upload_train_v1.tar
+cd /workspace && stat -c %s upload_train_v1.tar && sha256sum upload_train_v1.tar
+# compare with the local file, then (the volume refuses owner/mode/time from the archive):
+tar --no-same-owner --no-same-permissions -m -xf upload_train_v1.tar && rm upload_train_v1.tar
 ls datasets/train_v1 runpod
 ```
 
@@ -61,7 +63,9 @@ ls datasets/train_v1 runpod
 bash /workspace/runpod/setup.sh
 ```
 
-Installs ai-toolkit (versions from its README) into `/workspace/ai-toolkit`, records the
+Installs ai-toolkit (versions from its README) into `/root/ai-toolkit` on the container
+disk (a RunPod network volume refuses `chmod`, which git and venv need; model downloads
+stay on `/workspace`), records the
 commit in `/workspace/aitk_commit.txt`, and stops with `MISSING: …` if this ai-toolkit
 does not know the arch `qwen_image_2`, `assistant_lora_path` or `control_path`. In that
 case don't train: check the ai-toolkit config examples for the current key names and

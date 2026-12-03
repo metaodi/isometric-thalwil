@@ -5,7 +5,7 @@
 set -euo pipefail
 
 ROOT=${ROOT:-/workspace}
-AITK_DIR=${AITK_DIR:-$ROOT/ai-toolkit}
+AITK_DIR=${AITK_DIR:-/root/ai-toolkit}  # container disk: the network volume refuses chmod
 export HF_HOME=${HF_HOME:-$ROOT/hf}
 JOB=$(realpath "$1")
 [ -f "$JOB" ] || { echo "no job file $JOB"; exit 1; }
