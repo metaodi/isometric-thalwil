@@ -375,8 +375,30 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
       their selected frames, redraw the affected frames (~60–70 calls, ~$4, ask first),
       re-export, retrain. Check on `hoengg/az351/r+004_c+007` and the Limmat at the main
       station first.
+      - 2026-12-04, rule (`build_scene.water_mask`, config `scene.water`): lake level only
+        within 15 m of a VECTOR25 lake; LiDAR water (class 9) closed as before. LiDAR
+        alone is not enough: on the Limmat in town (Bellevue → Platzspitz), the Sihl and
+        the Schanzengraben the water points are sparse (gaps of 100–300 m). So they seed a
+        fill (`river_fill`): connected terrain within 400 m of a seed, from 1 m below to
+        0.3 m above the nearest seed's level, slope < 3 % (2.5 m-smoothed DEM). Seeds
+        within 100 m of a lake don't count (they flooded Seefeld). Checked on mosaics of
+        both areas: Limmat, Sihl, Schanzengraben continuous, Höngg valley floor and
+        hillside dry (the slope limit removed fills along creek valleys). Lake chunks
+        unchanged. Chunks with water lost: Höngg 14 of 54, Innenstadt 29 of 36,
+        Wollishofen 1 (0.2 %), Oerlikon 0. Höngg + Innenstadt rebuilt.
 - [ ] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour
       distance. Don't just take the last one.
+      - 2026-12-04, first look at train_v1 (`pipeline/student_samples.py` on the 4
+        training-time samples per step, 0–3000): style in place from step 500; colour
+        distance to the teacher falls 69–76 (step 0) → 30–43 (500) → 29–38 (3000), best
+        or near-best at 3000 on 3 of 4 frames. Shift ≤ 0.9 px, structure kept (rec/r ≥
+        0.84). Edge F1 vs. teacher is not discriminative (step 0, i.e. the render
+        copied, already 0.96). Gap to the teacher: detail_corr 0.27–0.36 vs. teacher
+        0.05–0.16, the student keeps more photo texture; Oerlikon fails `photo-copy`
+        and `water` (blue solar roofs, teacher 0.47 vs. student 0.60) at every step.
+        The "airplane" on the Innenstadt frame is in the render itself, not invented.
+        Forest frame: edge F1 drifts down 0.90 → 0.84–0.88 with more steps.
+        Still to do: run 1500–3000 on all 20 held-out frames (15 with a teacher target).
 - [ ] **Joint sampler** (`pipeline/draw.py`, the main build item, no public code):
       one latent per direction, 1024 windows at 768 stride, alternate steps shifted 384 px,
       tent-weighted averaging; blocks of ~3072 px in dependency waves with pinned neighbour
