@@ -12,8 +12,9 @@ and compared with the teacher's accepted drawing of the same frame:
 * colour    mean RGB distance after a 3 px blur (flat-colour areas, not pixel detail)
 
 Writes <run>/samples_checks.json and <run>/samples_sheet.jpg (one row per frame: render
-input, teacher, then every step). Only a first look: four frames, JPEG samples; the real
-checkpoint choice runs the sampler on all held-out frames.
+input, teacher, then every step). With `student.sample_frames` = all held-out frames
+(train_v2 on), this is the checkpoint choice; frames without a teacher drawing get the
+render checks only.
 """
 
 from __future__ import annotations
@@ -59,6 +60,29 @@ def colour_distance(a: np.ndarray, b: np.ndarray, mask: np.ndarray, blur: float 
     return float(np.linalg.norm(fa - fb, axis=-1)[mask].mean())
 
 
+def step_summary(rows: list[dict]) -> list[tuple]:
+    """Per step: frames, frames passing the teacher checks, mean colour distance to
+    the teacher (frames with a teacher only), failed checks by count."""
+    out = []
+    for step in sorted({r["step"] for r in rows}):
+        rs = [r for r in rows if r["step"] == step]
+        cols = [r["colour"] for r in rs if r["colour"] is not None]
+        fails: dict[str, int] = {}
+        for r in rs:
+            for f in r["fails"]:
+                fails[f] = fails.get(f, 0) + 1
+        out.append(
+            (
+                step,
+                len(rs),
+                sum(r["accepted"] for r in rs),
+                round(sum(cols) / len(cols), 1) if cols else None,
+                dict(sorted(fails.items(), key=lambda kv: -kv[1])),
+            )
+        )
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -66,7 +90,7 @@ def main():
     ap.add_argument("--run", required=True, type=Path)
     ap.add_argument("--dataset", required=True)
     ap.add_argument("--projection", default="dimetric")
-    ap.add_argument("--thumb", type=int, default=384)
+    ap.add_argument("--thumb", type=int, default=256)
     args = ap.parse_args()
     cfg = load_config()
     th = thresholds(cfg)
@@ -90,24 +114,31 @@ def main():
         d = out_root / area / f"{args.projection}_{az}" / "frames" / fid
         rd = RenderData(d, th)
         size = rd.rgb.shape[1::-1]
-        teacher = np.asarray(Image.open(ds / "holdout" / "target" / f"{stem}.png").convert("RGB"))
-        t_edges = colour_edges(teacher) > th["edge_min"]
+        tp = ds / "holdout" / "target" / f"{stem}.png"
+        teacher = np.asarray(Image.open(tp).convert("RGB")) if tp.exists() else None
         control = Image.open(ds / "holdout" / "control" / f"{stem}.png").convert("RGB")
-        cells = [(control, "input"), (Image.fromarray(teacher), "teacher")]
+        if teacher is not None:
+            t_edges = colour_edges(teacher) > th["edge_min"]
+            cells = [(control, "input"), (Image.fromarray(teacher), "teacher")]
+        else:  # the teacher's drawing failed: only the checks against the render
+            cells = [(control, "input"), (Image.new("RGB", control.size, "white"), "no teacher")]
         for step in steps:
             f = samples.get((step, i))
             if f is None:
                 continue
             img = np.asarray(Image.open(f).convert("RGB").resize(size, Image.LANCZOS))
             res, aligned = check_drawing(rd, img, th)
-            s_edges = colour_edges(aligned) > th["edge_min"]
-            f1 = edge_f1(s_edges & rd.inner, t_edges & rd.inner)
+            f1, colour = None, None
+            if teacher is not None:
+                s_edges = colour_edges(aligned) > th["edge_min"]
+                f1 = edge_f1(s_edges & rd.inner, t_edges & rd.inner)
+                colour = round(colour_distance(aligned, teacher, rd.inner), 1)
             res.update(
                 frame=m["frame"],
                 stem=stem,
                 step=step,
                 edge_f1=None if f1 is None else round(f1, 3),
-                colour=round(colour_distance(aligned, teacher, rd.inner), 1),
+                colour=colour,
             )
             rows.append(res)
             verdict = "ok" if res["accepted"] else ",".join(res["fails"])
@@ -117,13 +148,18 @@ def main():
             )
             print(
                 f"{m['frame']:30s} {step:5d}  shift {res['shift_px']:5.2f}  "
-                f"rec/r {res['recall_ratio']}  F1 {res['edge_f1']}  colour {res['colour']:5.1f}  "
+                f"rec/r {res['recall_ratio']}  F1 {res['edge_f1']}  colour {res['colour']}  "
                 f"{verdict}",
                 flush=True,
             )
         sheet_rows.append((m["frame"], cells))
 
     write_json(args.run / "samples_checks.json", rows)
+    print()
+    print(f"{'step':>5s} {'frames':>6s} {'passed':>6s} {'colour':>6s}  failed checks")
+    for step, n, ok, col, fails in step_summary(rows):
+        c = "-" if col is None else f"{col:6.1f}"
+        print(f"{step:5d} {n:6d} {ok:6d} {c:>6s}  {fails}")
     t, pad = args.thumb, 22
     ncol = max(len(c) for _, c in sheet_rows)
     sheet = Image.new("RGB", (ncol * t, len(sheet_rows) * (t + pad) + pad), "white")

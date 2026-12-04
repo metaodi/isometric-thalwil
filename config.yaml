@@ -401,7 +401,8 @@ student:
   resolution: [1024]
   caption_dropout: 0.0              # one fixed caption; it is the trigger
   sample_every: 500
-  sample_frames: 4                  # held-out controls sampled at every save
+  sample_frames: 20                 # held-out controls sampled at every save (all of
+                                    # them: ~2 min per save, the checkpoint choice)
   sample_steps: 8                   # Turbo: 8 steps, no CFG
   guidance: 1.0
   seed: 42

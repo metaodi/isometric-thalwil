@@ -27,7 +27,7 @@ ST = {
 }
 
 
-def test_sample_stems_one_per_type_first_and_only_with_target():
+def test_sample_stems_one_per_type_first_then_without_target():
     ex = [
         {"stem": "a1", "split": "holdout", "kind": "full", "drawing": "x", "type": "a"},
         {"stem": "a2", "split": "holdout", "kind": "full", "drawing": "x", "type": "a"},
@@ -36,6 +36,7 @@ def test_sample_stems_one_per_type_first_and_only_with_target():
         {"stem": "t1", "split": "train", "kind": "full", "drawing": "x", "type": "d"},
     ]
     assert sample_stems({"examples": ex}, 3) == ["a1", "c1", "a2"]
+    assert sample_stems({"examples": ex}, 10) == ["a1", "c1", "a2", "b1"]
 
 
 def test_job_yaml_paths_and_adapter():

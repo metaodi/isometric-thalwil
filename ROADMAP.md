@@ -399,6 +399,11 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
         (`out/selections/train_v2_redraw_sheet.jpg`). The run hit the OpenAI credit
         limit midway; teacher_run.py counted those API errors as attempts. Fixed: only
         attempts with a drawing count, out-of-credit / bad key stops the run.
+      - Exported `train_v2` (402 train examples incl. halves, 20 held-out, 15 with a
+        target). Its job samples all 20 held-out frames at every save (same first 4
+        as train_v1), so the checkpoint choice needs no second GPU session.
+        Upload archive `data/work/upload_train_v2.tar`, 1355888640 bytes, sha256
+        70c76eda7fa5c06a531eed28b79d71a441a8dfad7c151dbf8f61f4ab64503483.
 - [ ] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour
       distance. Don't just take the last one.
       - 2026-12-04, first look at train_v1 (`pipeline/student_samples.py` on the 4

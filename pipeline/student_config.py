@@ -6,7 +6,8 @@ Writes out/datasets/<dataset>/<name>.yaml with the paths the dataset will have o
 pod (<remote_root>/datasets/<dataset>/…, see docs/runpod.md). The caption is in the
 .txt files (export_dataset.py), so text embeddings can be cached. Samples at every save
 use the first `sample_frames` held-out controls that have a teacher target, so the
-checkpoints can be compared against the teacher.
+checkpoints can be compared against the teacher (config `sample_frames`; set it to the
+number of held-out frames to sample all of them, those without a target come last).
 
 --steps overrides the step count, e.g. --steps 20 --name smoke for a short test run.
 """
@@ -25,18 +26,17 @@ from common import load_config  # noqa: E402
 
 
 def sample_stems(manifest: dict, n: int) -> list[str]:
-    """First n held-out full examples that have a teacher drawing, one per type first."""
-    rows = [
-        m
-        for m in manifest["examples"]
-        if m["split"] == "holdout" and m["kind"] == "full" and m["drawing"]
-    ]
+    """First n held-out full examples: those with a teacher drawing first (one per type,
+    then the rest), then those without (checked against the render only)."""
+    full = [m for m in manifest["examples"] if m["split"] == "holdout" and m["kind"] == "full"]
+    rows = [m for m in full if m["drawing"]]
     picked, seen = [], set()
     for m in rows:  # one per place type, then fill up
         if m["type"] not in seen:
             picked.append(m["stem"])
             seen.add(m["type"])
     picked += [m["stem"] for m in rows if m["stem"] not in picked]
+    picked += [m["stem"] for m in full if not m["drawing"]]
     return picked[:n]
 
 

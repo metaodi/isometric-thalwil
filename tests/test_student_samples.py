@@ -27,3 +27,17 @@ def test_colour_distance():
     m = np.ones((10, 10), bool)
     assert colour_distance(a, a, m) == 0.0
     assert abs(colour_distance(a, b, m) - np.sqrt(27)) < 1e-6
+
+
+def test_step_summary():
+    from student_samples import step_summary
+
+    rows = [
+        {"step": 500, "accepted": True, "colour": 30.0, "fails": []},
+        {"step": 500, "accepted": False, "colour": None, "fails": ["water", "invented"]},
+        {"step": 1000, "accepted": False, "colour": 20.0, "fails": ["water"]},
+    ]
+    assert step_summary(rows) == [
+        (500, 2, 1, 30.0, {"water": 1, "invented": 1}),
+        (1000, 1, 0, 20.0, {"water": 1}),
+    ]

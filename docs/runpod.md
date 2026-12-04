@@ -112,7 +112,23 @@ mkdir -Force data/work/student; tar -xf $HOME/Downloads/zrhpx_train_v1_result.ta
 → `data/work/student/zrhpx_train_v1/` (git-ignored). Then **stop** the pod (the volume
 still costs a little per day) or **terminate** it once nothing on it is needed anymore.
 
-Next: checkpoint choice on the held-out frames (ROADMAP Phase 3).
+Next: checkpoint choice on the held-out frames (ROADMAP Phase 3). The job samples
+every held-out frame at every save (`student.sample_frames`), so this needs no GPU:
+
+```powershell
+python pipeline/student_samples.py --run data/work/student/zrhpx_train_v1 --dataset train_v1
+```
+
+prints per step how many frames pass the teacher checks and the mean colour distance to
+the teacher, and writes `samples_checks.json` and `samples_sheet.jpg` into the run.
+
+## Later runs (train_v2, …)
+
+Same steps with the dataset name replaced (`upload_train_v2.tar`,
+`/workspace/datasets/train_v2/zrhpx_train_v2.yaml`, `pack.sh zrhpx_train_v2`). The
+smoke run can be skipped: the job format and model files are unchanged since train_v1.
+If the network volume from the last run still exists, its HF cache saves the model
+download (~15 min); `setup.sh` is needed again on every new pod (container disk).
 
 ## Variant: SSH (only where outbound high ports are open)
 
