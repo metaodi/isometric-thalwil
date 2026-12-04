@@ -56,6 +56,13 @@ from stylize import (  # noqa: E402
 )
 
 TRANSIENT = (" 429", " 500", " 502", " 503", " 504", "timed out", "Connection")
+# no point in retrying or going on: the account is out of credit or the key is wrong
+FATAL = ("insufficient_quota", "credit_balance_exhausted", " 401")
+
+
+def drawn(status: dict | None) -> list[dict]:
+    """Attempts that produced a drawing; calls that failed (API errors) don't count."""
+    return [a for a in (status or {}).get("attempts", []) if "file" in a]
 
 
 def frame_state(status: dict | None, retries: int) -> str:
@@ -64,7 +71,7 @@ def frame_state(status: dict | None, retries: int) -> str:
         return "todo"
     if status.get("accepted"):
         return "accepted"
-    if len(status.get("attempts", [])) >= retries:
+    if len(drawn(status)) >= retries:
         return "failed"
     return "todo"
 
@@ -162,7 +169,7 @@ def main():
     budget = SharedBudget(
         args.max_usd if args.max_usd is not None else sc["budget"]["max_usd_per_run"]
     )
-    worst = sum(args.retries - len((st or {}).get("attempts", [])) for _, _, st in todo) * est
+    worst = sum(args.retries - len(drawn(st)) for _, _, st in todo) * est
     print(
         f"{len(frames)} frames ({done['accepted']} accepted, {done['failed']} failed earlier), "
         f"{len(todo)} to draw with {model}, {args.workers} workers"
@@ -187,6 +194,8 @@ def main():
                 return img, usage, openai_cost(usage, mcfg.get("price_per_1m_tokens")), None
             except Exception as e:  # noqa: BLE001
                 msg = str(e)
+                if any(t in msg for t in FATAL):
+                    return None, None, None, msg
                 if any(t in msg for t in TRANSIENT) and k < 5:
                     time.sleep(10 * 2**k)
                     continue
@@ -203,14 +212,14 @@ def main():
         sha = json.loads((d / "frame.json").read_text())["sha256"]["render_color.png"]
         rd = RenderData(d, th)
         size = rd.rgb.shape[1::-1]
-        while len(st["attempts"]) < args.retries and not st.get("accepted"):
+        while len(drawn(st)) < args.retries and not st.get("accepted"):
             if stop.is_set():
                 break
             if not budget.reserve(est):
                 stop.set()
                 print(f"spending cap ${budget.max_usd:.2f} reached", flush=True)
                 break
-            k = len(st["attempts"])
+            k = 1 + max((a["attempt"] for a in st["attempts"]), default=-1)
             t0 = time.time()
             img, usage, cost, err = call(images, prompt)
             charged = budget.settle(cost, est)  # a failed call may still be billed
@@ -253,6 +262,9 @@ def main():
             else:
                 rec["error"] = err
                 att.update(error=err)
+                if any(t in err for t in FATAL):
+                    stop.set()
+                    print(f"stopping: {err[:200]}", flush=True)
             st["attempts"].append(att)
             write_json(tdir / "status.json", st)
             with log_lock:
@@ -288,7 +300,7 @@ def main():
                 split=fr.get("split"),
                 type=fr.get("type"),
                 state=frame_state(st, args.retries),
-                attempts=len(st.get("attempts", [])),
+                attempts=len(drawn(st)),
                 accepted=st.get("accepted"),
                 fails=fails,
             )

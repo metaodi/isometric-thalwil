@@ -163,8 +163,12 @@ def test_teacher_frame_state():
     from teacher_run import frame_state
 
     assert frame_state(None, 3) == "todo"
-    assert frame_state({"attempts": [{}]}, 3) == "todo"
-    assert frame_state({"attempts": [{}, {}, {}]}, 3) == "failed"
+    f = {"file": "x.png"}
+    assert frame_state({"attempts": [f]}, 3) == "todo"
+    assert frame_state({"attempts": [f, f, f]}, 3) == "failed"
+    # API errors (no drawing, e.g. out of credit) don't use up attempts
+    err = {"error": "OpenAI 429: insufficient_quota"}
+    assert frame_state({"attempts": [f, err, err, f]}, 3) == "todo"
     assert frame_state({"attempts": [{}], "accepted": "x_t0.png"}, 3) == "accepted"
 
 

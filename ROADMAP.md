@@ -391,6 +391,14 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
         their render; only masks and edges changed. The model input (water tint) changes
         on > 3 % of the image for 61 frames (51 train accepted, 8 train failed, 2
         held-out), > 10 % for 49. Those 61 are to be redrawn for train_v2.
+      - Redrawn 2026-12-04 as selection `train_v2` (copy of train_v1; old drawings kept
+        in `<frame>/teacher_v1/`, list in `out/selections/train_v2_redraw.json`): 54 of
+        61 accepted, 7 failed (mostly `invented`); 88 billed calls, $5.48. train_v2:
+        335 train + 15 held-out accepted (train_v1: 334 + 15). The worst case was the
+        main station track field: drawn as a lake in v1, now tracks
+        (`out/selections/train_v2_redraw_sheet.jpg`). The run hit the OpenAI credit
+        limit midway; teacher_run.py counted those API errors as attempts. Fixed: only
+        attempts with a drawing count, out-of-credit / bad key stops the run.
 - [ ] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour
       distance. Don't just take the last one.
       - 2026-12-04, first look at train_v1 (`pipeline/student_samples.py` on the 4
