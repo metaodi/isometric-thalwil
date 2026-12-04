@@ -366,15 +366,17 @@ student:
   # ai-toolkit's qwen_image_2 loader takes the Turbo weights as the single Comfy file
   # (its docstring; Tiny London's file); configs, text encoder, VAE and processor come
   # from extras (the diffusers repo). The diffusers Turbo repo as name_or_path left
-  # transformer weights on meta (2026-12-03).
-  base_model: Comfy-Org/Qwen-Image-2.1/diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors
+  # transformer weights on meta (2026-12-03): its split MLP keys (gate_layer/proj) are
+  # fused into gate_up only on the single-file path. Path form repo/owner/subfolder/file;
+  # bf16 instead of Tiny London's int8_convrot, so no quantization path is involved.
+  base_model: Comfy-Org/Qwen-Image-2.1/diffusion_models/qwen_image_2.1_turbo_bf16.safetensors
   extras: Qwen/Qwen-Image-2.1-Turbo
   arch: qwen_image_2
   model_kwargs: {turbo: true}
   # repo/owner/file form (ai-toolkit splits it into repo id and file name)
   training_adapter: ostris/qwen_image_2_turbo_training_adapter/qwen_image_2_turbo_training_adapter_v1.safetensors
   process_type: diffusion_trainer   # older ai-toolkit archs use sd_trainer
-  quantize: false                   # the Comfy Turbo file is already int8 (convrot)
+  quantize: false                   # bf16 file: strict load (fails with named keys, not meta)
   quantize_te: true
   qtype: qfloat8
   qtype_te: qfloat8
