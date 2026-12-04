@@ -41,4 +41,17 @@ ok=1
 grep -rqs --include=*.py "qwen_image_2" . || { echo "MISSING: arch qwen_image_2"; ok=0; }
 grep -rqs --include=*.py "assistant_lora_path" . || { echo "MISSING: assistant_lora_path"; ok=0; }
 grep -rqs --include=*.py "control_path" . || { echo "MISSING: control_path"; ok=0; }
+# An interrupted download can leave 0-byte files in the HF cache on the network
+# volume ("header too small" when loading); remove such files so they are fetched again.
+for HUB in "$HF_HOME/hub" "$ROOT/hf/hub" "$ROOT/.cache/huggingface/hub"; do
+  [ -d "$HUB" ] || continue
+  # any type: an empty config.json fails too ("not a valid JSON file"); remove the
+  # snapshot link and its blob, so huggingface_hub fetches the file again
+  find -L "$HUB" -path '*/snapshots/*' -type f -size 0 -print |
+    while read -r f; do
+      echo "removing empty cached file: $f"
+      b=$(readlink -f "$f")
+      rm -f "$f" "$b"
+    done
+done
 if [ "$ok" = 1 ]; then echo "setup ok"; else echo "setup: ai-toolkit lacks a key, see above"; exit 1; fi
