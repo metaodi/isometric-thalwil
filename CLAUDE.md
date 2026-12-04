@@ -31,7 +31,8 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
   - Student training set: `python pipeline/export_dataset.py --selection SEL [--list]`
     → `out/datasets/SEL/` (ai-toolkit layout, settings in config `dataset`)
   - Student job: `python pipeline/student_config.py --dataset SEL [--steps N --name smoke]`;
-    training on RunPod per `docs/runpod.md`
+    training on RunPod per `docs/runpod.md`; first look at a run's samples:
+    `python pipeline/student_samples.py --run data/work/student/RUN --dataset SEL`
   - Map area chunks: `python pipeline/chunks.py --area AREA [--list] [--only CHUNK ...]
     [--prune]` (`--prune` deletes intermediates not needed for rendering, ~60 %)
   - Frames: `python pipeline/frames.py --area AREA --azimuth AZ [--list] [--only ID ...]

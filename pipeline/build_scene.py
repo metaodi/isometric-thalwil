@@ -266,6 +266,63 @@ def road_raster(work_root, raw, ext, res, shape, buffer_m):
     return features.rasterize(shapes, out_shape=shape, transform=tr, fill=0).astype(bool)
 
 
+def lake_raster(raw, ext, res, shape, buffer_m):
+    """Lake polygons (VECTOR25, cached by area.py in raw/area/lakes_*.json) grown by
+    buffer_m, rasterised; None if no lake file was fetched (old tiles, e.g. Thalwil)."""
+    from rasterio import features
+    from shapely.geometry import box
+    from shapely.geometry import shape as to_shape
+
+    files = sorted((raw / "area").glob("lakes_*.json"))
+    if not files:
+        return None
+    polys = [
+        to_shape(r["geometry"])
+        for f in files
+        for r in json.loads(f.read_text(encoding="utf-8"))["results"]
+    ]
+    shapes = [(p.buffer(buffer_m).intersection(box(*ext)), 1) for p in polys]
+    shapes = [(g, v) for g, v in shapes if not g.is_empty]
+    if not shapes:
+        return np.zeros(shape, bool)
+    tr = rasterio.transform.from_origin(ext[0], ext[3], res, res)
+    return features.rasterize(shapes, out_shape=shape, transform=tr, fill=0).astype(bool)
+
+
+def river_fill(dem, res, seeds, seed_level, wc: dict):
+    """Grow sparse LiDAR water (seeds, level in m per seed pixel) over connected flat
+    terrain near the level of the nearest seed (config `scene.water`)."""
+    if not seeds.any():
+        return np.zeros_like(seeds)
+    dist, (ir, ic) = ndimage.distance_transform_edt(~seeds, return_indices=True)
+    level = seed_level[ir, ic]
+    gy, gx = np.gradient(ndimage.uniform_filter(dem, 5), res)
+    cand = (
+        (dem <= level + wc["fill_above_m"])
+        & (dem >= level - wc["fill_below_m"])
+        & (dist * res <= wc["fill_max_m"])
+        & (np.hypot(gx, gy) < wc["fill_max_slope"])
+    )
+    lab, _ = ndimage.label(cand)
+    keep = np.unique(lab[seeds & cand])
+    return np.isin(lab, keep[keep > 0])
+
+
+def water_mask(dem, res, lake_level, near_lake, water_lidar, lidar_level, wc: dict):
+    """Water class: terrain at lake level, but only next to a mapped lake (the Limmat
+    valley lies below the Zürichsee level), plus the LiDAR water points, grown along
+    rivers (river_fill); near_lake None = no lake polygons, old rule."""
+    at_lake = dem <= lake_level + 0.2
+    seeds = water_lidar
+    if near_lake is not None:
+        at_lake &= near_lake
+        clear = int(round(wc["seed_lake_clearance_m"] / res))
+        if clear and near_lake.any():
+            seeds = seeds & (ndimage.distance_transform_edt(~near_lake) > clear)
+    lidar = ndimage.binary_closing(water_lidar, iterations=2)
+    return at_lake | lidar | river_fill(dem, res, seeds, lidar_level, wc)
+
+
 # --------------------------------------------------------------------------- stage A
 def prepare(cfg, tile, work: Path):
     raw = cfg["paths"]["raw"]
@@ -329,16 +386,24 @@ def prepare(cfg, tile, work: Path):
         chm_up = chm_up[: shape[0], : shape[1]]
         veg |= chm_up > 1.0
         # water points
-        wr, wc, ok = grid_index(x[c == 9], y[c == 9], ext, dres, shape)
+        w9 = c == 9
+        wr, wc, ok = grid_index(x[w9], y[w9], ext, dres, shape)
         water_lidar = np.zeros(shape, bool)
         water_lidar[wr[ok], wc[ok]] = True
+        lidar_level = np.zeros(shape)
+        lidar_level[wr[ok], wc[ok]] = z[w9][ok]
     else:
         water_lidar = np.zeros(shape, bool)
+        lidar_level = np.zeros(shape)
     classes[veg] = 4
     log("roads ...")
     roads = road_raster(cfg["paths"]["work"], raw, ext, dres, shape, sc["road_buffer_m"])
     classes[roads] = 2
-    water = (dem <= lake + 0.2) | ndimage.binary_closing(water_lidar, iterations=2)
+    wcfg = sc["water"]
+    near_lake = lake_raster(raw, ext, dres, shape, wcfg["lake_shore_buffer_m"])
+    if near_lake is None:
+        log("  no lake polygons (run area.py): all terrain at lake level counts as water")
+    water = water_mask(dem, dres, lake, near_lake, water_lidar, lidar_level, wcfg)
     classes[water] = 3
     has_water = bool(water.any())
     log(

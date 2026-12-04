@@ -386,6 +386,11 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
         hillside dry (the slope limit removed fills along creek valleys). Lake chunks
         unchanged. Chunks with water lost: Höngg 14 of 54, Innenstadt 29 of 36,
         Wollishofen 1 (0.2 %), Oerlikon 0. Höngg + Innenstadt rebuilt.
+      - Re-rendered the 157 selected frames that see a changed chunk (14–36 s each):
+        render_color.png unchanged on all (same sha256), so the old drawings still fit
+        their render; only masks and edges changed. The model input (water tint) changes
+        on > 3 % of the image for 61 frames (51 train accepted, 8 train failed, 2
+        held-out), > 10 % for 49. Those 61 are to be redrawn for train_v2.
 - [ ] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour
       distance. Don't just take the last one.
       - 2026-12-04, first look at train_v1 (`pipeline/student_samples.py` on the 4

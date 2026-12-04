@@ -99,6 +99,17 @@ scene:
   terrain_resolution_m: 0.5   # resample DEM (0.5 = native)
   ortho_resolution_m: 0.1     # texture resolution for terrain/roof drape
   lake_level_m: 406.0         # Zürichsee mean level (~405.9 m)
+  # Water class (build_scene.water_mask). Terrain at lake level is water only near a
+  # VECTOR25 lake (area.py): the Limmat valley lies below the lake level. Rivers come
+  # from the LiDAR water points (class 9), which are sparse on the Limmat in town, so
+  # they are grown over flat terrain at their own level.
+  water:
+    lake_shore_buffer_m: 15     # lake polygon grown by this (VECTOR25 is 1:25,000)
+    seed_lake_clearance_m: 100  # LiDAR water this close to a lake doesn't seed rivers
+    fill_above_m: 0.3           # grow onto terrain up to this above the seed level ...
+    fill_below_m: 1.0           # ... and down to this below it (not downhill)
+    fill_max_m: 400             # max distance from a seed point
+    fill_max_slope: 0.03        # water surfaces are flat (slope of the 2.5 m-smoothed DEM)
   road_buffer_m: 3.0          # half-width applied to street centre lines for the mask
   trees:
     enabled: true

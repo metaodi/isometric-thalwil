@@ -12,6 +12,8 @@ RUN="$ROOT/output/$NAME"
 cp -f "$ROOT/aitk_commit.txt" "$RUN/" 2>/dev/null || true
 cp -f "$ROOT/logs/$NAME.log" "$RUN/train.log" 2>/dev/null || true
 OUT="$ROOT/${NAME}_result.tar"
-tar -cf "$OUT" -C "$ROOT/output" --exclude='optimizer.pt' --exclude='*.pt' "$NAME"
+# Exit code 1 = "file changed as we read it": a network volume reports changed
+# metadata even when nothing writes anymore; the archive is still complete.
+tar -cf "$OUT" -C "$ROOT/output" --exclude='optimizer.pt' --exclude='*.pt' "$NAME" || [ $? -eq 1 ]
 ls -lh "$OUT"
 echo "checkpoints: $(find "$RUN" -name '*.safetensors' | wc -l)"
