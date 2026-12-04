@@ -4,6 +4,11 @@ Goal: a zoomable, rotatable isometric map in the spirit of isometric.nyc / tiny.
 basel.isomap.app. First the City of Zürich, from its textured 3D mesh (CC0). Thalwil, the
 original test area, follows later once a suitable input exists (see Phase 1).
 
+Vision beyond the static map: a **living city** like basel.isomap.app. Cars, bikes and
+pedestrians move through the streets, and trams, buses, trains and lake boats run to the
+real timetable. The drawn map stays the static base; everything that moves is a separate
+layer in the viewer (Phase 5).
+
 Work through the phases in order. Each phase ends with a **review gate**: look at the
 result and decide before the next phase spends money. Tick boxes as tasks are done and
 record decisions in the "Decisions" log at the bottom.
@@ -358,6 +363,18 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
       `turbo: true`, adapter with file name. Smoke run (20 steps) ok: scene in place,
       red frame gone, 3.7 s/step; caching the caption took 10 min (one file per image on
       the network volume). Full run (3,000 steps, ~3 h, ~$10) started 2026-12-04.
+- [ ] **Water class below lake level** (found 2026-12-04 on the step-500 samples: Höngg
+      drawn flooded). The class raster sets water where `dem <= lake_level + 0.2`, but the
+      Limmat flows away from the lake: the Höngg valley floor (395–400 m) and parts of the
+      Innenstadt Limmat space are below 406 m. 99 % of Höngg's and 54 % of Innenstadt's
+      water pixels are below lake level − 0.5 m. The water tint (model_input) then dyes
+      streets and meadows blue, the teacher drew water, the student learns it: water tint
+      > 10 % on 32 Höngg and 19 Innenstadt training frames (part of it the real rivers).
+      Fix for `train_v2`: lake rule only at lake level / in the VECTOR25 lake polygons,
+      rivers from LiDAR water only; rebuild Höngg + Innenstadt chunks, re-render masks of
+      their selected frames, redraw the affected frames (~60–70 calls, ~$4, ask first),
+      re-export, retrain. Check on `hoengg/az351/r+004_c+007` and the Limmat at the main
+      station first.
 - [ ] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour
       distance. Don't just take the last one.
 - [ ] **Joint sampler** (`pipeline/draw.py`, the main build item, no public code):
@@ -391,7 +408,53 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
       "© swisstopo" + "Built with Qwen" + other sources.
 - [ ] Hosting: 512 px WebP tiles in object storage / Cloudflare (watch file-count limits),
       not in git.
-- [ ] Optional extras (Basel-style): trains along the timetable, lake boats, day/night.
+- [ ] Moving traffic, timetable vehicles and day/night: see Phase 5.
+
+---
+
+## Phase 5 – Living map: traffic and timetable (vision)
+
+The static drawing is the base layer. Everything that moves is drawn on top in the viewer,
+so the expensive drawing is never repeated for it. Basel did it the same way: vehicles
+"simulated, not counted", public transport "nach dem Fahrplan", ships from AIS positions,
+all added after the drawing was finished.
+
+- [ ] **Empty streets in the base drawing.** The mesh texture has parked and driving cars,
+      trams and boats baked in (README). A map with its own moving traffic must not also
+      show frozen vehicles. Decide how to remove them: in the teacher prompt and checks (so
+      the student learns empty streets), or as a cleanup pass on the finished drawing.
+      Basel did a cleanup pass: 446 teacher calls ($25 of $107), removing vehicles in all
+      8 directions, then filling road/water, then sharpening (order matters, otherwise
+      repeat work). See open questions: this may affect the current student run.
+- [ ] **Network geometry in LV95.** Road, path and cycle network (swissTLM3D or OSM),
+      tram and rail tracks, bus routes, ZSG boat routes on the lake and the Limmat. Project
+      each line into every frame with the same camera as the render, so a vehicle at an
+      LV95 point lands on the right pixel in all 8 directions.
+- [ ] **Occlusion.** Use the per-frame depth we already store: a vehicle behind a building
+      is hidden. Export a compact depth (or "in front of" mask) per tile for the viewer.
+- [ ] **Sprites.** Small pixel sprites in the map's style: car, delivery van, bike,
+      pedestrian, Cobra tram, Flexity tram, bus/trolleybus, S-Bahn, ZSG boat. Each needs
+      views for the 8 map directions × its own heading (e.g. 8 headings, snapped to the
+      street direction). Draw them once (teacher or by hand), keep them in git as an atlas,
+      not per tile.
+- [ ] **Timetable vehicles.** Trams, buses, S-Bahn and boats from the open timetable
+      (opentransportdata.swiss: GTFS static; GTFS-RT for delays later). Interpolate each
+      trip between stops along its route shape; a small scheduled job prepares a compact
+      feed per day so visitors don't hit the source directly (Basel: Cloudflare free tier).
+- [ ] **Simulated traffic.** Cars, bikes and pedestrians as random agents on the network,
+      density weighted by road class and time of day (optionally calibrated with Stadt
+      Zürich's open traffic counts). Plausible, not real: label it as simulated.
+- [ ] **Day/night.** Follow the sun over Zürich: darker tint at night, street lamps and
+      windows lit, warm light at dawn/dusk. Needs a light mask per tile (windows, lamps),
+      possibly a second student pass.
+- [ ] **Performance.** Canvas overlay over the tile viewer; only simulate what is on
+      screen (plus a margin); cap agent counts per zoom level; animation and sound optional
+      in the menu.
+- [ ] Optional: weather (MeteoSchweiz), Limmat flow and lake temperature (open data), park
+      life, sound.
+
+**Review gate 5:** one quarter (Wollishofen: tram 7, buses, S-Bahn, lake boats, quiet
+streets) animated in all 8 directions before the whole city.
 
 ---
 
@@ -405,6 +468,9 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 - Licence of the final map (depends on sources: swisstopo OGD is fine; Mapillary CC BY-SA
   would impose share-alike).
 - Where do outputs live once the environment is local (keep `out/` out of git)?
+- Frozen vehicles from the mesh texture (Phase 5): remove them already in the teacher
+  drawings and training set (affects the running student) or in a cleanup pass afterwards
+  (Basel: ~25 % of the total cost)?
 - Lake strip width (300 m) and edge band (150 m): check against the first stitched pilot map.
 
 ## Decisions log
@@ -442,4 +508,5 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-02 | Training frames from 4 areas (Wollishofen + Innenstadt, Oerlikon, Höngg), 8 directions; held-out frames never overlap training frames | Wollishofen alone has 86 non-overlapping frames and no old town, track field, large blocks or vineyards |
 | 2026-12-02 | `chunks.py --prune` for new areas | disk: 62 GB free; texture copies, Blender backups and the unused orthophoto are ~60 % of a chunk |
 | 2026-12-02 | Hard spending cap per `stylize.py` run ($5 default) with per-call estimates while prices are unknown | CLAUDE.md: no paid run beyond what was asked; a failed loop must not burn money |
+| 2026-12-04 | Vision: living map (Phase 5) with simulated cars, bikes, pedestrians and timetable trams, buses, trains, boats as a viewer layer over the static drawing | user wish, inspired by basel.isomap.app; a separate layer keeps the expensive drawing untouched |
 | 2026-12-01 | Adopt the teacher/student method (GPT Image 2.6 teacher → Qwen-Image-2.1-Turbo LoRA, joint latent per direction) | Basel/London/Toronto: consistent, seamless, ≈ $100 for a whole city; see docs/teacher-student.md |
