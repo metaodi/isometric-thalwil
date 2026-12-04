@@ -350,13 +350,14 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
       if it lacks the arch / adapter key), `runpod/train.sh` and `runpod/pack.sh`. No ai-toolkit example
       for Qwen-Image-2.1 exists; arch and adapter follow Tiny London's model card, the
       key name follows ai-toolkit's Flux-schnell example.
-      First pod attempt 2026-12-03 (H100, network volume): `setup.sh` ok after moving
-      ai-toolkit to `/root` (the volume refuses chmod). Smoke run failed twice loading
-      the transformer ("Cannot copy out of meta tensor"), with and without qfloat8,
-      using the diffusers repo `Qwen/Qwen-Image-2.1-Turbo`. ai-toolkit's training-adapter
-      path expects the Comfy single file; config switched to it (+ extras, `turbo: true`,
-      adapter with file name). **Next: smoke run with this config** (setup.sh again if
-      the pod was restarted, then `train.sh …/smoke.yaml`).
+      First pod 2026-12-03/04 (H100, network volume): ai-toolkit lives in `/root` (the
+      volume refuses chmod). Loading the diffusers repo `Qwen/Qwen-Image-2.1-Turbo` as
+      name_or_path leaves the fused MLP weights (`gate_up`) on meta: ai-toolkit fuses the
+      split `gate_layer`/`proj` keys only on the single-file path. Fix: name_or_path =
+      Comfy `qwen_image_2.1_turbo_bf16.safetensors`, extras = the diffusers repo,
+      `turbo: true`, adapter with file name. Smoke run (20 steps) ok: scene in place,
+      red frame gone, 3.7 s/step; caching the caption took 10 min (one file per image on
+      the network volume). Full run (3,000 steps, ~3 h, ~$10) started 2026-12-04.
 - [ ] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour
       distance. Don't just take the last one.
 - [ ] **Joint sampler** (`pipeline/draw.py`, the main build item, no public code):
