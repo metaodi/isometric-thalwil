@@ -28,6 +28,14 @@ Work on the next unchecked item there, tick it when done, and add decisions to i
     comparisons) or `teacher_run.py --selection SEL [--workers 4] [--retries 3] [--max-usd X]`
     (draw + check + retry, resumable); `checks.py --selection SEL`,
     `teacher_sheet.py --selection SEL`, self-test `checks_selftest.py --selection SEL`
+  - Student training set: `python pipeline/export_dataset.py --selection SEL [--list]`
+    → `out/datasets/SEL/` (ai-toolkit layout, settings in config `dataset`)
+  - Student job: `python pipeline/student_config.py --dataset SEL [--steps N --name smoke]`;
+    training on RunPod per `docs/runpod.md`; first look at a run's samples:
+    `python pipeline/student_samples.py --run data/work/student/RUN --dataset SEL`
+  - Joint sampler: `python pipeline/draw.py plan --area AREA --azimuth AZ --name RUN`
+    (local: checked control canvas, blocks, estimate); drawing on the pod per
+    `docs/runpod.md` (`runpod/draw.sh`, `draw.py draw|decode --run DIR --lora FILE`)
   - Map area chunks: `python pipeline/chunks.py --area AREA [--list] [--only CHUNK ...]
     [--prune]` (`--prune` deletes intermediates not needed for rendering, ~60 %)
   - Frames: `python pipeline/frames.py --area AREA --azimuth AZ [--list] [--only ID ...]

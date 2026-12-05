@@ -99,6 +99,17 @@ scene:
   terrain_resolution_m: 0.5   # resample DEM (0.5 = native)
   ortho_resolution_m: 0.1     # texture resolution for terrain/roof drape
   lake_level_m: 406.0         # Zürichsee mean level (~405.9 m)
+  # Water class (build_scene.water_mask). Terrain at lake level is water only near a
+  # VECTOR25 lake (area.py): the Limmat valley lies below the lake level. Rivers come
+  # from the LiDAR water points (class 9), which are sparse on the Limmat in town, so
+  # they are grown over flat terrain at their own level.
+  water:
+    lake_shore_buffer_m: 15     # lake polygon grown by this (VECTOR25 is 1:25,000)
+    seed_lake_clearance_m: 100  # LiDAR water this close to a lake doesn't seed rivers
+    fill_above_m: 0.3           # grow onto terrain up to this above the seed level ...
+    fill_below_m: 1.0           # ... and down to this below it (not downhill)
+    fill_max_m: 400             # max distance from a seed point
+    fill_max_slope: 0.03        # water surfaces are flat (slope of the 2.5 m-smoothed DEM)
   road_buffer_m: 3.0          # half-width applied to street centre lines for the mask
   trees:
     enabled: true
@@ -338,3 +349,81 @@ checks:
   max_detail_corr: 0.3            # good (GPT 2.6) <= 0.20, filtered photo 0.35-0.97
   max_building_hue_deg: 40
   max_buildings_hue_off: 0.25     # good <= 0.17, orange buildings >= 0.5
+
+# Phase 3 training set for the student (pipeline/export_dataset.py, ai-toolkit layout).
+dataset:
+  # Infill convention (London/NYC): a pure-red frame marks the part to draw. The control
+  # image is model_input.render_to_input at full resolution (the teacher's input
+  # pixelation, stylize.teacher_input_scale, is not used: the student draws from the
+  # plain render).
+  frame_px: 2
+  frame_colour: [255, 0, 0]
+  # Caption of every example. How to draw, never what; "zrhpx" is the LoRA trigger word.
+  prompt: >-
+    Fill in the outlined section in zrhpx style: clean isometric pixel art with bold
+    outlines and flat bright colours. Keep every shape, edge and colour area exactly
+    where it is in the input.
+  # Extra examples whose input is part finished drawing, part render (red frame around
+  # the render part), so the LoRA can extend finished areas. Share of training frames
+  # that get one, with the cut side random and its position within half_split.
+  half_share: 0.2
+  half_split: [0.3, 0.7]
+  seed: 0
+
+# Phase 3 student LoRA (pipeline/student_config.py writes the ai-toolkit job YAML;
+# docs/runpod.md is the runbook). Base and adapter as Tiny London (Qwen-Image-2.1-Turbo,
+# ai-toolkit arch qwen_image_2, Turbo training adapter on while training only).
+student:
+  # ai-toolkit's qwen_image_2 loader takes the Turbo weights as the single Comfy file
+  # (its docstring; Tiny London's file); configs, text encoder, VAE and processor come
+  # from extras (the diffusers repo). The diffusers Turbo repo as name_or_path left
+  # transformer weights on meta (2026-12-03): its split MLP keys (gate_layer/proj) are
+  # fused into gate_up only on the single-file path. Path form repo/owner/subfolder/file;
+  # bf16 instead of Tiny London's int8_convrot, so no quantization path is involved.
+  base_model: Comfy-Org/Qwen-Image-2.1/diffusion_models/qwen_image_2.1_turbo_bf16.safetensors
+  extras: Qwen/Qwen-Image-2.1-Turbo
+  arch: qwen_image_2
+  model_kwargs: {turbo: true}
+  # repo/owner/file form (ai-toolkit splits it into repo id and file name)
+  training_adapter: ostris/qwen_image_2_turbo_training_adapter/qwen_image_2_turbo_training_adapter_v1.safetensors
+  process_type: diffusion_trainer   # older ai-toolkit archs use sd_trainer
+  quantize: false                   # bf16 file: strict load (fails with named keys, not meta)
+  quantize_te: true
+  qtype: qfloat8
+  qtype_te: qfloat8
+  rank: 32
+  alpha: 32
+  lr: 1.0e-4
+  steps: 3000
+  batch_size: 1
+  save_every: 500                   # checkpoints for the choice on the held-out frames
+  max_saves: 8                      # keep all of them
+  resolution: [1024]
+  caption_dropout: 0.0              # one fixed caption; it is the trigger
+  sample_every: 500
+  sample_frames: 20                 # held-out controls sampled at every save (all of
+                                    # them: ~2 min per save, the checkpoint choice)
+  sample_steps: 8                   # Turbo: 8 steps, no CFG
+  guidance: 1.0
+  seed: 42
+  # On the pod
+  remote_root: /workspace
+
+# Phase 3 joint sampler (pipeline/draw.py): one latent canvas per area and direction,
+# drawn by the student in blocks. Pixel sizes must be multiples of 16 (VAE latent).
+draw:
+  window_px: 1024        # model window (= training resolution)
+  stride_px: 768         # window grid; every other step the grid is shifted by shift_px
+  shift_px: 384
+  block_px: 3072         # blocks drawn one at a time, in 4 parity waves
+  margin_px: 768         # context around a block (finished neighbours pinned, RePaint)
+  strip_px: 256          # finished pixels next to the block that are redrawn and blended
+  pad_px: 256            # background around the mosaic (the VAE darkens canvas edges)
+  decode_tile_px: 2048   # final decode in tiles with an overlap of decode_overlap_px
+  decode_overlap_px: 256
+  batch: 4               # windows per transformer call
+  seed: 42
+  # Estimate for --plan (H100; Basel: 0.42 s per window)
+  sec_per_window: 0.45
+  sec_per_prompt: 0.3    # Qwen3-VL encoding of one window's control image
+  gpu_usd_per_h: 2.5

@@ -4,6 +4,11 @@ Goal: a zoomable, rotatable isometric map in the spirit of isometric.nyc / tiny.
 basel.isomap.app. First the City of Zürich, from its textured 3D mesh (CC0). Thalwil, the
 original test area, follows later once a suitable input exists (see Phase 1).
 
+Vision beyond the static map: a **living city** like basel.isomap.app. Cars, bikes and
+pedestrians move through the streets, and trams, buses, trains and lake boats run to the
+real timetable. The drawn map stays the static base; everything that moves is a separate
+layer in the viewer (Phase 5).
+
 Work through the phases in order. Each phase ends with a **review gate**: look at the
 result and decide before the next phase spends money. Tick boxes as tasks are done and
 record decisions in the "Decisions" log at the bottom.
@@ -328,19 +333,138 @@ Budget ≈ $30–40 (GPT Image 2.6 at ~$0.06/call).
 Goal: one direction of all of Thalwil drawn as one seamless image.
 Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credit only).
 
+- [x] **Dataset export** (`pipeline/export_dataset.py --selection train_v1`, settings in
+      config `dataset`) → `out/datasets/train_v1/` (1.3 GB, not in git), ai-toolkit layout
+      `train|holdout/control|target/<stem>.png` + caption `.txt`, `manifest.json` with
+      the render sha256 per example. 2026-12-03: 334 full + 67 half examples (20 % of
+      training frames; drawing on one side of a random cut at 30–70 %, render with the
+      red frame on the other), 20 held-out controls (15 with a teacher target). Control
+      = `render_to_input` at full resolution, without the teacher's 0.5 pixelation.
+      Caption: infill prompt with trigger word `zrhpx`, how to draw, never what.
 - [ ] **Training setup:** ai-toolkit, Qwen-Image-2.1-Turbo (int8) + Turbo training adapter,
       LoRA rank 32, lr 1e-4, batch 1, 1024 px, ~3,000 steps, checkpoint every 500.
       Input convention: render with 2 px red frame + infill prompt (London/NYC), made
       with `model_input.render_to_input` (background + water tint) like the teacher input.
       Include some half-render/half-drawing inputs so the LoRA can extend finished areas.
-- [ ] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour
+      Prepared 2026-12-03 (not run yet): `pipeline/student_config.py --dataset train_v1`
+      writes the ai-toolkit job (config `student`: base `Qwen/Qwen-Image-2.1-Turbo`, arch
+      `qwen_image_2`, `assistant_lora_path` = `ostris/qwen_image_2_turbo_training_adapter`,
+      qfloat8, 4 held-out samples at every save; `--steps 20 --name smoke` for a test).
+      Runbook `docs/runpod.md` (JupyterLab in the browser: the local network only lets
+      80/443 out, so no SSH), pod scripts `runpod/setup.sh` (installs ai-toolkit, stops
+      if it lacks the arch / adapter key), `runpod/train.sh` and `runpod/pack.sh`. No ai-toolkit example
+      for Qwen-Image-2.1 exists; arch and adapter follow Tiny London's model card, the
+      key name follows ai-toolkit's Flux-schnell example.
+      First pod 2026-12-03/04 (H100, network volume): ai-toolkit lives in `/root` (the
+      volume refuses chmod). Loading the diffusers repo `Qwen/Qwen-Image-2.1-Turbo` as
+      name_or_path leaves the fused MLP weights (`gate_up`) on meta: ai-toolkit fuses the
+      split `gate_layer`/`proj` keys only on the single-file path. Fix: name_or_path =
+      Comfy `qwen_image_2.1_turbo_bf16.safetensors`, extras = the diffusers repo,
+      `turbo: true`, adapter with file name. Smoke run (20 steps) ok: scene in place,
+      red frame gone, 3.7 s/step; caching the caption took 10 min (one file per image on
+      the network volume). Full run (3,000 steps, ~3 h, ~$10) started 2026-12-04.
+- [x] **Water class below lake level** (found 2026-12-04 on the step-500 samples: Höngg
+      drawn flooded). The class raster sets water where `dem <= lake_level + 0.2`, but the
+      Limmat flows away from the lake: the Höngg valley floor (395–400 m) and parts of the
+      Innenstadt Limmat space are below 406 m. 99 % of Höngg's and 54 % of Innenstadt's
+      water pixels are below lake level − 0.5 m. The water tint (model_input) then dyes
+      streets and meadows blue, the teacher drew water, the student learns it: water tint
+      > 10 % on 32 Höngg and 19 Innenstadt training frames (part of it the real rivers).
+      Fix for `train_v2`: lake rule only at lake level / in the VECTOR25 lake polygons,
+      rivers from LiDAR water only; rebuild Höngg + Innenstadt chunks, re-render masks of
+      their selected frames, redraw the affected frames (~60–70 calls, ~$4, ask first),
+      re-export, retrain. Check on `hoengg/az351/r+004_c+007` and the Limmat at the main
+      station first.
+      - 2026-12-04, rule (`build_scene.water_mask`, config `scene.water`): lake level only
+        within 15 m of a VECTOR25 lake; LiDAR water (class 9) closed as before. LiDAR
+        alone is not enough: on the Limmat in town (Bellevue → Platzspitz), the Sihl and
+        the Schanzengraben the water points are sparse (gaps of 100–300 m). So they seed a
+        fill (`river_fill`): connected terrain within 400 m of a seed, from 1 m below to
+        0.3 m above the nearest seed's level, slope < 3 % (2.5 m-smoothed DEM). Seeds
+        within 100 m of a lake don't count (they flooded Seefeld). Checked on mosaics of
+        both areas: Limmat, Sihl, Schanzengraben continuous, Höngg valley floor and
+        hillside dry (the slope limit removed fills along creek valleys). Lake chunks
+        unchanged. Chunks with water lost: Höngg 14 of 54, Innenstadt 29 of 36,
+        Wollishofen 1 (0.2 %), Oerlikon 0. Höngg + Innenstadt rebuilt.
+      - Re-rendered the 157 selected frames that see a changed chunk (14–36 s each):
+        render_color.png unchanged on all (same sha256), so the old drawings still fit
+        their render; only masks and edges changed. The model input (water tint) changes
+        on > 3 % of the image for 61 frames (51 train accepted, 8 train failed, 2
+        held-out), > 10 % for 49. Those 61 are to be redrawn for train_v2.
+      - Redrawn 2026-12-04 as selection `train_v2` (copy of train_v1; old drawings kept
+        in `<frame>/teacher_v1/`, list in `out/selections/train_v2_redraw.json`): 54 of
+        61 accepted, 7 failed (mostly `invented`); 88 billed calls, $5.48. train_v2:
+        335 train + 15 held-out accepted (train_v1: 334 + 15). The worst case was the
+        main station track field: drawn as a lake in v1, now tracks
+        (`out/selections/train_v2_redraw_sheet.jpg`). The run hit the OpenAI credit
+        limit midway; teacher_run.py counted those API errors as attempts. Fixed: only
+        attempts with a drawing count, out-of-credit / bad key stops the run.
+      - Exported `train_v2` (402 train examples incl. halves, 20 held-out, 15 with a
+        target). Its job samples all 20 held-out frames at every save (same first 4
+        as train_v1), so the checkpoint choice needs no second GPU session.
+        Upload archive `data/work/upload_train_v2.tar`, 1355888640 bytes, sha256
+        70c76eda7fa5c06a531eed28b79d71a441a8dfad7c151dbf8f61f4ab64503483.
+      - 2026-12-05, trained `zrhpx_train_v2` (3,000 steps, same settings as v1; the
+        RunPod credit ran out right after the run, the network volume kept the data).
+        Fixed: `hoengg/az351/r+004_c+007` fails `water` at every step in v1 (valley
+        floor flooded), passes at 3000 in v2 with the Limmat and the valley floor right
+        (`data/work/student/hoengg351_v1_vs_v2.jpg`).
+- [x] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour
       distance. Don't just take the last one.
+      - 2026-12-04, first look at train_v1 (`pipeline/student_samples.py` on the 4
+        training-time samples per step, 0–3000): style in place from step 500; colour
+        distance to the teacher falls 69–76 (step 0) → 30–43 (500) → 29–38 (3000), best
+        or near-best at 3000 on 3 of 4 frames. Shift ≤ 0.9 px, structure kept (rec/r ≥
+        0.84). Edge F1 vs. teacher is not discriminative (step 0, i.e. the render
+        copied, already 0.96). Gap to the teacher: detail_corr 0.27–0.36 vs. teacher
+        0.05–0.16, the student keeps more photo texture; Oerlikon fails `photo-copy`
+        and `water` (blue solar roofs, teacher 0.47 vs. student 0.60) at every step.
+        The "airplane" on the Innenstadt frame is in the render itself, not invented.
+        Forest frame: edge F1 drifts down 0.90 → 0.84–0.88 with more steps.
+        Still to do: run 1500–3000 on all 20 held-out frames (15 with a teacher target).
+      - 2026-12-05, train_v2 on all 20 held-out frames (`student_samples.py`, report in
+        `data/work/student/zrhpx_train_v2/samples_report.txt`). Passing the teacher checks
+        / mean colour distance to the teacher (15 frames):
+        0: 0/20, 73.6 · 500: 5, 35.1 · 1000: 15, 38.6 · 1500: 14, 38.5 · 2000: 12, 31.9
+        · 2500: 14, 34.9 · 3000: 13, 31.9. On the 4 frames shared with v1, step 3000:
+        v1 2/4 passed, colour 33.3; v2 3/4, 31.3.
+        **Chosen: `zrhpx_train_v2.safetensors` (step 3000)**, lowest colour distance (tied
+        with 2000); pass counts 1000–3000 are within noise of each other (12–15). The
+        remaining fails at 3000 are mostly checks that don't fit the student: Oerlikon
+        `water` = blue solar roofs (the teacher has them too); `invented` on dense old
+        town / Seefeld frames that look like the teacher; the lake-only Wollishofen frame
+        (no teacher either) fails `zoom`/`position` for lack of structure. Seen by eye on
+        the sheet: no flooded streets, no invented lakes. Still open: the student keeps
+        more photo texture than the teacher (detail_corr 0.12–0.34 vs. 0.05–0.16).
 - [ ] **Joint sampler** (`pipeline/draw.py`, the main build item, no public code):
       one latent per direction, 1024 windows at 768 stride, alternate steps shifted 384 px,
       tent-weighted averaging; blocks of ~3072 px in dependency waves with pinned neighbour
       margins (RePaint). Per-step latent checkpoints, atomic writes, refuse to run on a
       missing or mismatched frame (checksum). Watch for the VAE dark-rim artefact at canvas
       edges.
+      - 2026-12-05, written (`pipeline/draw.py`, settings config `draw`, not run on a GPU
+        yet). Model calls go through ai-toolkit's own Qwen-Image-2.1 code (same commit
+        as training): each window's control crop goes into the Qwen3-VL prompt encoding
+        (vision tokens) and in as condition latents, so both are cached per window
+        position; Turbo's fixed 8-step schedule, Euler, no CFG; the LoRA is merged into
+        the bf16 weights (scale alpha/rank = 1, no training adapter, like the training
+        samples). Latent cell = 16 px, 64 channels. Blocks in 4 parity waves (blocks of
+        one wave never touch, so a wave could run on several GPUs); context margin 768
+        px, finished cells pinned with RePaint (clean latent re-noised to the current
+        sigma, same per-cell noise everywhere), a 256 px ramp blends the block into its
+        neighbours. Windows 1024/768, shifted by 384 on odd steps, tent-weighted.
+        Control per window = the training convention (render_to_input, red frame on the
+        window border); the half-drawing inputs the LoRA also learned are not used yet.
+        Checksums are checked at `plan` (locally), the pod only gets the control canvas
+        (sha256 in run.json) and refuses a changed one or a second LoRA on one canvas.
+        Dark rim: 256 px background padding around the canvas, decode in 2048 px tiles
+        with 256 px overlap, centre crops only.
+        Wollishofen az036: canvas 9984 x 7680 px, 12 blocks (waves 4/4/2/2), 2,628
+        window calls + 609 prompt encodings, estimate ~0.4 GPU-h (~$1). Upload archive
+        `data/work/upload_draw_wollishofen.tar` (run dir, draw.py, runpod/, LoRA v2),
+        209756160 bytes, sha256
+        99bb3be12af28a961171f49a6ddaf53067d28eec9803fb842b45180cd57d324f.
+        Next: one-block test on the pod, then the whole canvas.
 - [ ] **Seam test:** colour-jump ratio across block borders vs. elsewhere (target ≈ render's
       own ratio, ~1.0).
 - [ ] **Lake handling:** water check on the result; paint out anything drawn on open water,
@@ -366,7 +490,53 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
       "© swisstopo" + "Built with Qwen" + other sources.
 - [ ] Hosting: 512 px WebP tiles in object storage / Cloudflare (watch file-count limits),
       not in git.
-- [ ] Optional extras (Basel-style): trains along the timetable, lake boats, day/night.
+- [ ] Moving traffic, timetable vehicles and day/night: see Phase 5.
+
+---
+
+## Phase 5 – Living map: traffic and timetable (vision)
+
+The static drawing is the base layer. Everything that moves is drawn on top in the viewer,
+so the expensive drawing is never repeated for it. Basel did it the same way: vehicles
+"simulated, not counted", public transport "nach dem Fahrplan", ships from AIS positions,
+all added after the drawing was finished.
+
+- [ ] **Empty streets in the base drawing.** The mesh texture has parked and driving cars,
+      trams and boats baked in (README). A map with its own moving traffic must not also
+      show frozen vehicles. Decide how to remove them: in the teacher prompt and checks (so
+      the student learns empty streets), or as a cleanup pass on the finished drawing.
+      Basel did a cleanup pass: 446 teacher calls ($25 of $107), removing vehicles in all
+      8 directions, then filling road/water, then sharpening (order matters, otherwise
+      repeat work). See open questions: this may affect the current student run.
+- [ ] **Network geometry in LV95.** Road, path and cycle network (swissTLM3D or OSM),
+      tram and rail tracks, bus routes, ZSG boat routes on the lake and the Limmat. Project
+      each line into every frame with the same camera as the render, so a vehicle at an
+      LV95 point lands on the right pixel in all 8 directions.
+- [ ] **Occlusion.** Use the per-frame depth we already store: a vehicle behind a building
+      is hidden. Export a compact depth (or "in front of" mask) per tile for the viewer.
+- [ ] **Sprites.** Small pixel sprites in the map's style: car, delivery van, bike,
+      pedestrian, Cobra tram, Flexity tram, bus/trolleybus, S-Bahn, ZSG boat. Each needs
+      views for the 8 map directions × its own heading (e.g. 8 headings, snapped to the
+      street direction). Draw them once (teacher or by hand), keep them in git as an atlas,
+      not per tile.
+- [ ] **Timetable vehicles.** Trams, buses, S-Bahn and boats from the open timetable
+      (opentransportdata.swiss: GTFS static; GTFS-RT for delays later). Interpolate each
+      trip between stops along its route shape; a small scheduled job prepares a compact
+      feed per day so visitors don't hit the source directly (Basel: Cloudflare free tier).
+- [ ] **Simulated traffic.** Cars, bikes and pedestrians as random agents on the network,
+      density weighted by road class and time of day (optionally calibrated with Stadt
+      Zürich's open traffic counts). Plausible, not real: label it as simulated.
+- [ ] **Day/night.** Follow the sun over Zürich: darker tint at night, street lamps and
+      windows lit, warm light at dawn/dusk. Needs a light mask per tile (windows, lamps),
+      possibly a second student pass.
+- [ ] **Performance.** Canvas overlay over the tile viewer; only simulate what is on
+      screen (plus a margin); cap agent counts per zoom level; animation and sound optional
+      in the menu.
+- [ ] Optional: weather (MeteoSchweiz), Limmat flow and lake temperature (open data), park
+      life, sound.
+
+**Review gate 5:** one quarter (Wollishofen: tram 7, buses, S-Bahn, lake boats, quiet
+streets) animated in all 8 directions before the whole city.
 
 ---
 
@@ -380,6 +550,9 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 - Licence of the final map (depends on sources: swisstopo OGD is fine; Mapillary CC BY-SA
   would impose share-alike).
 - Where do outputs live once the environment is local (keep `out/` out of git)?
+- Frozen vehicles from the mesh texture (Phase 5): remove them already in the teacher
+  drawings and training set (affects the running student) or in a cleanup pass afterwards
+  (Basel: ~25 % of the total cost)?
 - Lake strip width (300 m) and edge band (150 m): check against the first stitched pilot map.
 
 ## Decisions log
@@ -413,7 +586,9 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
 | 2026-12-03 | Zoom only from quadrants with a clear correlation peak; `--recheck` re-judges paid attempts | forest/lake texture gave random quadrant shifts: 276 → 320 accepted without new calls; self-test unchanged except 2 half-background frames |
 | 2026-12-03 | Trees judged only where the render is green; green on roofs reported only | lake-bed weed and mint roofs failed good drawings |
 | 2026-12-03 | Place type `dense` (built ≥ 45 %), shore from 15 % water, large blocks from 2500 px | with 5 % water the whole Innenstadt counted as shore; 4000 px matched < 1 % of frames |
+| 2026-12-03 | Student control at full resolution, no teacher pixelation; half examples are extra, not replacing full ones | the student draws from the plain render; every accepted frame keeps its full example |
 | 2026-12-02 | Training frames from 4 areas (Wollishofen + Innenstadt, Oerlikon, Höngg), 8 directions; held-out frames never overlap training frames | Wollishofen alone has 86 non-overlapping frames and no old town, track field, large blocks or vineyards |
 | 2026-12-02 | `chunks.py --prune` for new areas | disk: 62 GB free; texture copies, Blender backups and the unused orthophoto are ~60 % of a chunk |
 | 2026-12-02 | Hard spending cap per `stylize.py` run ($5 default) with per-call estimates while prices are unknown | CLAUDE.md: no paid run beyond what was asked; a failed loop must not burn money |
+| 2026-12-04 | Vision: living map (Phase 5) with simulated cars, bikes, pedestrians and timetable trams, buses, trains, boats as a viewer layer over the static drawing | user wish, inspired by basel.isomap.app; a separate layer keeps the expensive drawing untouched |
 | 2026-12-01 | Adopt the teacher/student method (GPT Image 2.6 teacher → Qwen-Image-2.1-Turbo LoRA, joint latent per direction) | Basel/London/Toronto: consistent, seamless, ≈ $100 for a whole city; see docs/teacher-student.md |
