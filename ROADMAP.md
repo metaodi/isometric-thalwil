@@ -363,7 +363,7 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
       `turbo: true`, adapter with file name. Smoke run (20 steps) ok: scene in place,
       red frame gone, 3.7 s/step; caching the caption took 10 min (one file per image on
       the network volume). Full run (3,000 steps, ~3 h, ~$10) started 2026-12-04.
-- [ ] **Water class below lake level** (found 2026-12-04 on the step-500 samples: Höngg
+- [x] **Water class below lake level** (found 2026-12-04 on the step-500 samples: Höngg
       drawn flooded). The class raster sets water where `dem <= lake_level + 0.2`, but the
       Limmat flows away from the lake: the Höngg valley floor (395–400 m) and parts of the
       Innenstadt Limmat space are below 406 m. 99 % of Höngg's and 54 % of Innenstadt's
@@ -404,7 +404,12 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
         as train_v1), so the checkpoint choice needs no second GPU session.
         Upload archive `data/work/upload_train_v2.tar`, 1355888640 bytes, sha256
         70c76eda7fa5c06a531eed28b79d71a441a8dfad7c151dbf8f61f4ab64503483.
-- [ ] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour
+      - 2026-12-05, trained `zrhpx_train_v2` (3,000 steps, same settings as v1; the
+        RunPod credit ran out right after the run, the network volume kept the data).
+        Fixed: `hoengg/az351/r+004_c+007` fails `water` at every step in v1 (valley
+        floor flooded), passes at 3000 in v2 with the Limmat and the valley floor right
+        (`data/work/student/hoengg351_v1_vs_v2.jpg`).
+- [x] **Checkpoint choice** on the held-out frames: shift, edge recall vs. teacher, colour
       distance. Don't just take the last one.
       - 2026-12-04, first look at train_v1 (`pipeline/student_samples.py` on the 4
         training-time samples per step, 0–3000): style in place from step 500; colour
@@ -417,6 +422,20 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
         The "airplane" on the Innenstadt frame is in the render itself, not invented.
         Forest frame: edge F1 drifts down 0.90 → 0.84–0.88 with more steps.
         Still to do: run 1500–3000 on all 20 held-out frames (15 with a teacher target).
+      - 2026-12-05, train_v2 on all 20 held-out frames (`student_samples.py`, report in
+        `data/work/student/zrhpx_train_v2/samples_report.txt`). Passing the teacher checks
+        / mean colour distance to the teacher (15 frames):
+        0: 0/20, 73.6 · 500: 5, 35.1 · 1000: 15, 38.6 · 1500: 14, 38.5 · 2000: 12, 31.9
+        · 2500: 14, 34.9 · 3000: 13, 31.9. On the 4 frames shared with v1, step 3000:
+        v1 2/4 passed, colour 33.3; v2 3/4, 31.3.
+        **Chosen: `zrhpx_train_v2.safetensors` (step 3000)**, lowest colour distance (tied
+        with 2000); pass counts 1000–3000 are within noise of each other (12–15). The
+        remaining fails at 3000 are mostly checks that don't fit the student: Oerlikon
+        `water` = blue solar roofs (the teacher has them too); `invented` on dense old
+        town / Seefeld frames that look like the teacher; the lake-only Wollishofen frame
+        (no teacher either) fails `zoom`/`position` for lack of structure. Seen by eye on
+        the sheet: no flooded streets, no invented lakes. Still open: the student keeps
+        more photo texture than the teacher (detail_corr 0.12–0.34 vs. 0.05–0.16).
 - [ ] **Joint sampler** (`pipeline/draw.py`, the main build item, no public code):
       one latent per direction, 1024 windows at 768 stride, alternate steps shifted 384 px,
       tent-weighted averaging; blocks of ~3072 px in dependency waves with pinned neighbour
