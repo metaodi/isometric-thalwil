@@ -408,3 +408,22 @@ student:
   seed: 42
   # On the pod
   remote_root: /workspace
+
+# Phase 3 joint sampler (pipeline/draw.py): one latent canvas per area and direction,
+# drawn by the student in blocks. Pixel sizes must be multiples of 16 (VAE latent).
+draw:
+  window_px: 1024        # model window (= training resolution)
+  stride_px: 768         # window grid; every other step the grid is shifted by shift_px
+  shift_px: 384
+  block_px: 3072         # blocks drawn one at a time, in 4 parity waves
+  margin_px: 768         # context around a block (finished neighbours pinned, RePaint)
+  strip_px: 256          # finished pixels next to the block that are redrawn and blended
+  pad_px: 256            # background around the mosaic (the VAE darkens canvas edges)
+  decode_tile_px: 2048   # final decode in tiles with an overlap of decode_overlap_px
+  decode_overlap_px: 256
+  batch: 4               # windows per transformer call
+  seed: 42
+  # Estimate for --plan (H100; Basel: 0.42 s per window)
+  sec_per_window: 0.45
+  sec_per_prompt: 0.3    # Qwen3-VL encoding of one window's control image
+  gpu_usd_per_h: 2.5

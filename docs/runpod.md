@@ -130,6 +130,38 @@ smoke run can be skipped: the job format and model files are unchanged since tra
 If the network volume from the last run still exists, its HF cache saves the model
 download (~15 min); `setup.sh` is needed again on every new pod (container disk).
 
+## Drawing a direction (joint sampler, `pipeline/draw.py`)
+
+Locally, plan the canvas (checks every frame's checksum, builds the control canvas,
+prints blocks and an estimate) and pack the upload:
+
+```powershell
+python pipeline/draw.py plan --area wollishofen --azimuth 36 --name v1
+```
+
+The upload archive holds `draw/<area>_az<AAA>_<run>/` (run.json, control.png),
+`pipeline/draw.py`, `runpod/` and `lora/<LoRA>.safetensors` (see the ROADMAP log for
+how it was built and its sha256). On the pod: upload, unpack as in step 3, run
+`setup.sh` (step 4), then a one-block test first:
+
+```bash
+bash /workspace/runpod/draw.sh /workspace/draw/wollishofen_az036_v1 \
+  /workspace/lora/zrhpx_train_v2.safetensors --max-blocks 1 --no-decode
+tail -f /workspace/logs/draw_wollishofen_az036_v1.log
+```
+
+If the block runs (8 steps, about 2–3 min), the same command without the two options
+draws the rest and decodes `drawing.png`, `mosaic.png` and `preview.jpg` into the run
+directory. A stopped run continues where it was. Preview of a partial canvas:
+
+```bash
+cd /root/ai-toolkit && source venv/bin/activate && python /workspace/pipeline/draw.py \
+  decode --run /workspace/draw/wollishofen_az036_v1 --lora /workspace/lora/zrhpx_train_v2.safetensors
+```
+
+Download the run directory (`tar -cf draw_result.tar -C /workspace draw/…` without
+`canvas.npy` and `blocks/` if they are not needed again) and stop the pod.
+
 ## Variant: SSH (only where outbound high ports are open)
 
 Add your public key under Settings → SSH Public Keys, enable "Expose TCP port 22" on

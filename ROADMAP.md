@@ -442,6 +442,29 @@ Budget ≈ $15–25 rented GPU (H100, hourly, e.g. Vast.ai/RunPod; prepaid credi
       margins (RePaint). Per-step latent checkpoints, atomic writes, refuse to run on a
       missing or mismatched frame (checksum). Watch for the VAE dark-rim artefact at canvas
       edges.
+      - 2026-12-05, written (`pipeline/draw.py`, settings config `draw`, not run on a GPU
+        yet). Model calls go through ai-toolkit's own Qwen-Image-2.1 code (same commit
+        as training): each window's control crop goes into the Qwen3-VL prompt encoding
+        (vision tokens) and in as condition latents, so both are cached per window
+        position; Turbo's fixed 8-step schedule, Euler, no CFG; the LoRA is merged into
+        the bf16 weights (scale alpha/rank = 1, no training adapter, like the training
+        samples). Latent cell = 16 px, 64 channels. Blocks in 4 parity waves (blocks of
+        one wave never touch, so a wave could run on several GPUs); context margin 768
+        px, finished cells pinned with RePaint (clean latent re-noised to the current
+        sigma, same per-cell noise everywhere), a 256 px ramp blends the block into its
+        neighbours. Windows 1024/768, shifted by 384 on odd steps, tent-weighted.
+        Control per window = the training convention (render_to_input, red frame on the
+        window border); the half-drawing inputs the LoRA also learned are not used yet.
+        Checksums are checked at `plan` (locally), the pod only gets the control canvas
+        (sha256 in run.json) and refuses a changed one or a second LoRA on one canvas.
+        Dark rim: 256 px background padding around the canvas, decode in 2048 px tiles
+        with 256 px overlap, centre crops only.
+        Wollishofen az036: canvas 9984 x 7680 px, 12 blocks (waves 4/4/2/2), 2,628
+        window calls + 609 prompt encodings, estimate ~0.4 GPU-h (~$1). Upload archive
+        `data/work/upload_draw_wollishofen.tar` (run dir, draw.py, runpod/, LoRA v2),
+        209756160 bytes, sha256
+        99bb3be12af28a961171f49a6ddaf53067d28eec9803fb842b45180cd57d324f.
+        Next: one-block test on the pod, then the whole canvas.
 - [ ] **Seam test:** colour-jump ratio across block borders vs. elsewhere (target ≈ render's
       own ratio, ~1.0).
 - [ ] **Lake handling:** water check on the result; paint out anything drawn on open water,
